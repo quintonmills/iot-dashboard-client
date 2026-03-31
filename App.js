@@ -1,58 +1,62 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   StyleSheet, Text, View, ScrollView, TouchableOpacity, 
-  SafeAreaView, StatusBar, Alert 
+  SafeAreaView, StatusBar, Alert, ActivityIndicator 
 } from 'react-native';
 
-const INITIAL_ASSETS = [
-  {
-    id: '1',
-    name: 'Lombardo - Mobile Cube',
-    type: 'Trailer #104',
-    gallons: 120,
-    maxGallons: 1000,
-    status: 'LOW LEVEL',
-    lastDrop: 'N/A',
-  },
-  {
-    id: '2',
-    name: 'A&A Asphalt - Main',
-    type: 'Stationary Shop Tank',
-    gallons: 420,
-    maxGallons: 500,
-    status: 'OPERATIONAL',
-    lastDrop: 'Mar 25: +300 GAL (Verified)',
-  }
-];
+// CURRENT NETWORK IP
+const API_BASE = "http://10.0.0.217:3001/api/v1";
 
 export default function App() {
-  const [assets, setAssets] = useState(INITIAL_ASSETS);
-  const [isDemoRunning, setIsDemoRunning] = useState(false);
+  const [assets, setAssets] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [logs, setLogs] = useState(["System Ready - Monitoring active..."]);
+  const [lastStatus, setLastStatus] = useState('');
 
-  // --- VENDOR VALIDATION DEMO (Daylight Optimized) ---
-  const simulateVendorDrop = () => {
-    if (isDemoRunning) return;
-    setIsDemoRunning(true);
-    setLogs(prev => ["Vendor detected: Fueling in progress...", ...prev]);
-
-    let currentFill = 120;
-    const interval = setInterval(() => {
-      currentFill += 40;
-      setAssets(prev => prev.map(asset => 
-        asset.id === '1' ? { ...asset, gallons: currentFill, status: 'RECEIVING' } : asset
-      ));
-
-      if (currentFill >= 800) {
-        clearInterval(interval);
-        setIsDemoRunning(false);
-        setAssets(prev => prev.map(asset => 
-          asset.id === '1' ? { ...asset, status: 'VERIFIED', lastDrop: 'Mar 28: +680 GAL (Match)' } : asset
-        ));
-        setLogs(prev => ["✅ DROP VALIDATED: 680 Gallons received.", ...prev]);
-        Alert.alert("Drop Verified", "Invoice matches actual tank intake.");
+  useEffect(() => {
+    const fetchAssets = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/assets`);
+        const data = await response.json();
+        setAssets(data);
+        
+        // --- SMART LOGGING ---
+        // Only trigger the emoji log when the server switches to 'VERIFIED'
+        if (data[0].status === 'VERIFIED' && lastStatus !== 'VERIFIED') {
+            setLogs(prev => ["✅ DROP VALIDATED: 680 Gallons matched.", ...prev]);
+            setLastStatus('VERIFIED');
+        }
+        
+        if (isLoading) setIsLoading(false);
+      } catch (error) {
+        console.error("Telemetry Link Error");
       }
-    }, 800);
+    };
+    const interval = setInterval(fetchAssets, 500); 
+    fetchAssets();
+    return () => clearInterval(interval);
+  }, [lastStatus]);
+
+  const handleLongPress = async (asset) => {
+    if (asset.id !== '1') return;
+
+    const isFull = asset.status === 'VERIFIED' || asset.gallons >= 800;
+    const endpoint = isFull ? "/simulate/reset" : "/simulate/vendor-drop";
+    
+    if (isFull) {
+        setLogs(prev => ["♻️ System Reset to Baseline.", ...prev]);
+        setLastStatus('LOW LEVEL');
+    } else {
+        // Professional log for the start of the action
+        setLogs(prev => ["🚀 Gradual Fuel Drop Started...", ...prev]);
+        setLastStatus('RECEIVING');
+    }
+    
+    try {
+      await fetch(`${API_BASE}${endpoint}`, { method: 'POST' });
+    } catch (error) {
+      Alert.alert("Link Error", "Backend unreachable.");
+    }
   };
 
   const getStatusColor = (status) => {
@@ -63,6 +67,15 @@ export default function App() {
       default: return '#7f8c8d';
     }
   };
+
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#007AFF" />
+        <Text style={styles.loadingText}>Syncing Telemetry...</Text>
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -77,7 +90,7 @@ export default function App() {
         {assets.map((asset) => (
           <TouchableOpacity 
             key={asset.id} 
-            onLongPress={asset.id === '1' ? simulateVendorDrop : null}
+            onLongPress={() => handleLongPress(asset)}
             style={[styles.card, asset.status === 'LOW LEVEL' ? styles.alertBorder : null]}
           >
             <View style={styles.cardHeader}>
@@ -85,14 +98,13 @@ export default function App() {
                 <Text style={styles.assetName}>{asset.name}</Text>
                 <Text style={styles.assetType}>{asset.type}</Text>
               </View>
-              {/* COMPACT BADGE - REVERTED TO PREVIOUS STYLE */}
               <View style={[styles.badge, { backgroundColor: getStatusColor(asset.status) }]}>
                 <Text style={styles.badgeText}>{asset.status}</Text>
               </View>
             </View>
 
             <View style={styles.mainStat}>
-              <Text style={styles.statValue}>{asset.gallons}</Text>
+              <Text style={styles.statValue}>{Math.round(asset.gallons)}</Text>
               <Text style={styles.unit}>GAL</Text>
             </View>
             
@@ -104,17 +116,23 @@ export default function App() {
             </View>
 
             <View style={styles.footerRow}>
-              <Text style={styles.footerLabel}>AUDIT STATUS</Text>
+               <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
+                <Text style={styles.footerLabel}>AUDIT STATUS</Text>
+                <Text style={styles.footerLabel}>NODE: 811-{asset.id}</Text>
+              </View>
               <Text style={styles.footerValue}>{asset.lastDrop}</Text>
             </View>
           </TouchableOpacity>
         ))}
 
         <Text style={styles.logTitle}>REAL-TIME AUDIT LOG</Text>
+        
         <View style={styles.logBox}>
-          {logs.map((log, i) => (
-            <Text key={i} style={styles.logLine}> {log}</Text>
-          ))}
+          <ScrollView nestedScrollEnabled={true} style={{ height: 120 }}>
+            {logs.map((log, i) => (
+              <Text key={i} style={styles.logLine}> {log}</Text>
+            ))}
+          </ScrollView>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -123,6 +141,8 @@ export default function App() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F2F2F7' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 12, color: '#8E8E93', fontWeight: '600' },
   header: { padding: 20, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#D1D1D6' },
   brand: { color: '#007AFF', fontSize: 20, fontWeight: '900', letterSpacing: 1 },
   subBrand: { color: '#8E8E93', fontSize: 10, fontWeight: '600', marginTop: 2 },
@@ -133,8 +153,8 @@ const styles = StyleSheet.create({
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
   assetName: { color: '#1C1C1E', fontSize: 15, fontWeight: '700' },
   assetType: { color: '#8E8E93', fontSize: 11, marginTop: 1 },
-  badge: { paddingHorizontal: 6, paddingVertical: 3, borderRadius: 4 }, // Reverted to micro-style
-  badgeText: { color: '#FFF', fontSize: 9, fontWeight: '900' }, // Reverted to micro-style
+  badge: { paddingHorizontal: 6, paddingVertical: 3, borderRadius: 4 },
+  badgeText: { color: '#FFF', fontSize: 9, fontWeight: '900' },
   mainStat: { flexDirection: 'row', alignItems: 'baseline', marginVertical: 8 },
   statValue: { color: '#1C1C1E', fontSize: 38, fontWeight: '900' },
   unit: { fontSize: 13, color: '#8E8E93', marginLeft: 4, fontWeight: '700' },
