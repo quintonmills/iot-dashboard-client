@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   StyleSheet, Text, View, ScrollView, TouchableOpacity, 
-  SafeAreaView, StatusBar, Alert, ActivityIndicator 
+  SafeAreaView, StatusBar, Alert, ActivityIndicator, Animated 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getToken, removeToken } from '../utils/auth'; // Auth Helper
+import { getToken, removeToken } from '../utils/auth';
 
 const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
 
@@ -13,14 +13,15 @@ export default function DashboardScreen({ navigation }) {
   const [isLoading, setIsLoading] = useState(true);
   const [logs, setLogs] = useState(["📡 System Live - Monitoring Node 811..."]);
   
+  // Animation Ref
+  const animatedWidth = useRef(new Animated.Value(0)).current;
   const statusTracker = useRef('');
 
   useEffect(() => {
     let isMounted = true;
     const fetchAssets = async () => {
       try {
-        const token = await getToken(); // Retrieve Secure JWT
-        
+        const token = await getToken();
         if (!token) {
           navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
           return;
@@ -28,13 +29,9 @@ export default function DashboardScreen({ navigation }) {
 
         const response = await fetch(`${API_BASE}/assets`, {
           method: 'GET',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
+          headers: { 'Authorization': `Bearer ${token}` },
         });
 
-        // Handle Session Expiry
         if (response.status === 401) {
           await removeToken();
           navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
@@ -46,22 +43,24 @@ export default function DashboardScreen({ navigation }) {
         if (isMounted && data && Array.isArray(data)) {
           setAssets(data);
           
-          // Smart Logging Logic
+          // Trigger Animation when data arrives
+          const fillLevel = (data[0].gallons / data[0].maxGallons) || 0.05;
+          Animated.timing(animatedWidth, {
+            toValue: fillLevel,
+            duration: 800, // Smooth 0.8s transition
+            useNativeDriver: false, // Layout props require false
+          }).start();
+
           const currentStatus = data[0]?.status;
           if (currentStatus && currentStatus !== statusTracker.current) {
-            if (currentStatus === 'VERIFIED') {
-              setLogs(prev => ["✅ DROP VALIDATED: Audit Complete.", ...prev]);
-            } else if (currentStatus === 'RECEIVING') {
-              setLogs(prev => ["🚚 FLOW DETECTED: Updating inventory...", ...prev]);
-            } else if (currentStatus === 'LOW LEVEL') {
-              setLogs(prev => ["⚠️ ALERT: Inventory below baseline.", ...prev]);
-            }
+            if (currentStatus === 'VERIFIED') setLogs(prev => ["✅ DROP VALIDATED: Audit Complete.", ...prev]);
+            else if (currentStatus === 'RECEIVING') setLogs(prev => ["🚚 FLOW DETECTED: Updating inventory...", ...prev]);
+            else if (currentStatus === 'LOW LEVEL') setLogs(prev => ["⚠️ ALERT: Inventory below baseline.", ...prev]);
             statusTracker.current = currentStatus;
           }
           if (isLoading) setIsLoading(false);
         }
       } catch (error) {
-        console.error("Telemetry Link Error");
         if (isMounted) setIsLoading(false);
       }
     };
@@ -115,17 +114,16 @@ export default function DashboardScreen({ navigation }) {
           <Text style={styles.brand}>LEVELONE</Text>
           <Text style={styles.subBrand}>INVENTORY AUDIT | SCOREKINGS LLC</Text>
         </View>
-        <TouchableOpacity 
-          onPress={() => navigation.navigate('Settings')}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
+        <TouchableOpacity onPress={() => navigation.navigate('Settings')}>
           <Ionicons name="settings-outline" size={24} color="#007AFF" />
         </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        {assets.map((asset) => {
-          const fillLevel = (asset.gallons / asset.maxGallons) || 0.05;
+        {assets.map((asset, index) => {
+          // We only animate the first asset (Node 811) for the demo
+          const displayFlex = index === 0 ? animatedWidth : (asset.gallons / asset.maxGallons || 0.05);
+
           return (
             <TouchableOpacity 
               key={asset.id} 
@@ -149,11 +147,12 @@ export default function DashboardScreen({ navigation }) {
               </View>
               
               <View style={styles.gaugeContainer}>
-                 <View style={[styles.gaugeFill, { 
-                   flex: fillLevel, 
+                 {/* Replaced View with Animated.View for the gradual increase */}
+                 <Animated.View style={[styles.gaugeFill, { 
+                   flex: displayFlex, 
                    backgroundColor: getStatusColor(asset.status) 
                  }]} />
-                 <View style={{ flex: 1 - fillLevel }} />
+                 <Animated.View style={{ flex: Animated.subtract(1, displayFlex) }} />
               </View>
 
               <View style={styles.footerRow}>
@@ -168,7 +167,6 @@ export default function DashboardScreen({ navigation }) {
         })}
 
         <Text style={styles.logTitle}>REAL-TIME AUDIT LOG</Text>
-        
         <View style={styles.logBox}>
           {logs.slice(0, 5).map((log, i) => (
             <Text key={i} style={styles.logLine}> {log}</Text>
