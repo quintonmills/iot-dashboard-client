@@ -4,6 +4,7 @@ import {
   SafeAreaView, StatusBar, Alert, ActivityIndicator 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { getToken, removeToken } from '../utils/auth'; // Auth Helper
 
 const API_BASE = "http://10.0.0.217:3001/api/v1";
 
@@ -11,7 +12,6 @@ export default function DashboardScreen({ navigation }) {
   const [assets, setAssets] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [logs, setLogs] = useState(["📡 System Live - Monitoring Node 811..."]);
-  const [lastStatus, setLastStatus] = useState('');
   
   const statusTracker = useRef('');
 
@@ -19,7 +19,28 @@ export default function DashboardScreen({ navigation }) {
     let isMounted = true;
     const fetchAssets = async () => {
       try {
-        const response = await fetch(`${API_BASE}/assets`);
+        const token = await getToken(); // Retrieve Secure JWT
+        
+        if (!token) {
+          navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+          return;
+        }
+
+        const response = await fetch(`${API_BASE}/assets`, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+        });
+
+        // Handle Session Expiry
+        if (response.status === 401) {
+          await removeToken();
+          navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+          return;
+        }
+
         const data = await response.json();
         
         if (isMounted && data && Array.isArray(data)) {
@@ -48,7 +69,7 @@ export default function DashboardScreen({ navigation }) {
     const interval = setInterval(fetchAssets, 1000);
     fetchAssets();
     return () => { isMounted = false; clearInterval(interval); };
-  }, [isLoading]);
+  }, [navigation]);
 
   const handleLongPress = async (asset) => {
     if (asset.id !== '1') return;
@@ -56,7 +77,11 @@ export default function DashboardScreen({ navigation }) {
     const endpoint = isFull ? "/simulate/reset" : "/simulate/vendor-drop";
     
     try {
-      await fetch(`${API_BASE}${endpoint}`, { method: 'POST' });
+      const token = await getToken();
+      await fetch(`${API_BASE}${endpoint}`, { 
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
     } catch (error) {
       Alert.alert("Link Error", "Backend unreachable.");
     }
@@ -64,11 +89,11 @@ export default function DashboardScreen({ navigation }) {
 
   const getStatusColor = (status) => {
     switch(status) {
-      case 'VERIFIED': return '#27ae60';    // Success Green
-      case 'LOW LEVEL': return '#c0392b';   // Alert Red
-      case 'RECEIVING': return '#f39c12';   // Action Orange
-      case 'OPERATIONAL': return '#007AFF'; // LevelOne Blue
-      default: return '#007AFF';            // Default Blue
+      case 'VERIFIED': return '#27ae60';    
+      case 'LOW LEVEL': return '#c0392b';   
+      case 'RECEIVING': return '#f39c12';  
+      case 'OPERATIONAL': return '#007AFF'; 
+      default: return '#007AFF';           
     }
   };
 
