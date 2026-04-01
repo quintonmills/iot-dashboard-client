@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "iot-dashboard-client",
-    "slug": "iot-dashboard-client",
-    "version": "1.0.0",
+    "name": "LevelOne",
+    "slug": "level-one-audit",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,9 +12,24 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "com.scorekings.levelone",
+      "supportsTablet": true,
+      "privacyManifest": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": ["E100.1"]
+          }
+        ],
+        "NSPrivacyTracking": false
+      }
     },
     "android": {
+      "package": "com.scorekings.levelone",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
