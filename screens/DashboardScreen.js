@@ -6,7 +6,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { getToken, removeToken } from '../utils/auth'; // Auth Helper
 
-const API_BASE = "http://10.0.0.217:3001/api/v1";
+const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
 
 export default function DashboardScreen({ navigation }) {
   const [assets, setAssets] = useState([]);

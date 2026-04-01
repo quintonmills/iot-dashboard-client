@@ -5,7 +5,8 @@ import {
 } from 'react-native';
 import { saveToken } from '../utils/auth';
 
-const API_BASE = "http://10.0.0.217:3001/api/v1";
+// Change this to your live Render URL
+const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
