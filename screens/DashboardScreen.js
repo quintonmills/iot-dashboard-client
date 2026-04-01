@@ -1,0 +1,187 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  StyleSheet, Text, View, ScrollView, TouchableOpacity, 
+  SafeAreaView, StatusBar, Alert, ActivityIndicator 
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
+const API_BASE = "http://10.0.0.217:3001/api/v1";
+
+export default function DashboardScreen({ navigation }) {
+  const [assets, setAssets] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [logs, setLogs] = useState(["📡 System Live - Monitoring Node 811..."]);
+  const [lastStatus, setLastStatus] = useState('');
+  
+  const statusTracker = useRef('');
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchAssets = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/assets`);
+        const data = await response.json();
+        
+        if (isMounted && data && Array.isArray(data)) {
+          setAssets(data);
+          
+          // Smart Logging Logic
+          const currentStatus = data[0]?.status;
+          if (currentStatus && currentStatus !== statusTracker.current) {
+            if (currentStatus === 'VERIFIED') {
+              setLogs(prev => ["✅ DROP VALIDATED: Audit Complete.", ...prev]);
+            } else if (currentStatus === 'RECEIVING') {
+              setLogs(prev => ["🚚 FLOW DETECTED: Updating inventory...", ...prev]);
+            } else if (currentStatus === 'LOW LEVEL') {
+              setLogs(prev => ["⚠️ ALERT: Inventory below baseline.", ...prev]);
+            }
+            statusTracker.current = currentStatus;
+          }
+          if (isLoading) setIsLoading(false);
+        }
+      } catch (error) {
+        console.error("Telemetry Link Error");
+        if (isMounted) setIsLoading(false);
+      }
+    };
+
+    const interval = setInterval(fetchAssets, 1000);
+    fetchAssets();
+    return () => { isMounted = false; clearInterval(interval); };
+  }, [isLoading]);
+
+  const handleLongPress = async (asset) => {
+    if (asset.id !== '1') return;
+    const isFull = asset.status === 'VERIFIED' || asset.gallons >= 800;
+    const endpoint = isFull ? "/simulate/reset" : "/simulate/vendor-drop";
+    
+    try {
+      await fetch(`${API_BASE}${endpoint}`, { method: 'POST' });
+    } catch (error) {
+      Alert.alert("Link Error", "Backend unreachable.");
+    }
+  };
+
+  const getStatusColor = (status) => {
+    switch(status) {
+      case 'VERIFIED': return '#27ae60';    // Success Green
+      case 'LOW LEVEL': return '#c0392b';   // Alert Red
+      case 'RECEIVING': return '#f39c12';   // Action Orange
+      case 'OPERATIONAL': return '#007AFF'; // LevelOne Blue
+      default: return '#007AFF';            // Default Blue
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#007AFF" />
+        <Text style={styles.loadingText}>Syncing Telemetry...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" />
+      
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.brand}>LEVELONE</Text>
+          <Text style={styles.subBrand}>INVENTORY AUDIT | SCOREKINGS LLC</Text>
+        </View>
+        <TouchableOpacity 
+          onPress={() => navigation.navigate('Settings')}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="settings-outline" size={24} color="#007AFF" />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {assets.map((asset) => {
+          const fillLevel = (asset.gallons / asset.maxGallons) || 0.05;
+          return (
+            <TouchableOpacity 
+              key={asset.id} 
+              onLongPress={() => handleLongPress(asset)}
+              delayLongPress={500}
+              style={[styles.card, asset.status === 'LOW LEVEL' ? styles.alertBorder : null]}
+            >
+              <View style={styles.cardHeader}>
+                <View>
+                  <Text style={styles.assetName}>{asset.name}</Text>
+                  <Text style={styles.assetType}>{asset.type}</Text>
+                </View>
+                <View style={[styles.badge, { backgroundColor: getStatusColor(asset.status) }]}>
+                  <Text style={styles.badgeText}>{asset.status}</Text>
+                </View>
+              </View>
+
+              <View style={styles.mainStat}>
+                <Text style={styles.statValue}>{Math.round(asset.gallons)}</Text>
+                <Text style={styles.unit}>GAL</Text>
+              </View>
+              
+              <View style={styles.gaugeContainer}>
+                 <View style={[styles.gaugeFill, { 
+                   flex: fillLevel, 
+                   backgroundColor: getStatusColor(asset.status) 
+                 }]} />
+                 <View style={{ flex: 1 - fillLevel }} />
+              </View>
+
+              <View style={styles.footerRow}>
+                 <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
+                  <Text style={styles.footerLabel}>AUDIT STATUS</Text>
+                  <Text style={styles.footerLabel}>NODE: 811-{asset.id}</Text>
+                </View>
+                <Text style={styles.footerValue}>{asset.lastDrop || 'No recent activity'}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+
+        <Text style={styles.logTitle}>REAL-TIME AUDIT LOG</Text>
+        
+        <View style={styles.logBox}>
+          {logs.slice(0, 5).map((log, i) => (
+            <Text key={i} style={styles.logLine}> {log}</Text>
+          ))}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F2F2F7' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 12, color: '#8E8E93', fontWeight: '600' },
+  header: { 
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    padding: 20, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#D1D1D6' 
+  },
+  brand: { color: '#007AFF', fontSize: 20, fontWeight: '900', letterSpacing: 1 },
+  subBrand: { color: '#8E8E93', fontSize: 10, fontWeight: '600', marginTop: 2 },
+  scrollContent: { padding: 16 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, marginBottom: 16, 
+          shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3, elevation: 2 },
+  alertBorder: { borderLeftWidth: 4, borderLeftColor: '#c0392b' },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
+  assetName: { color: '#1C1C1E', fontSize: 15, fontWeight: '700' },
+  assetType: { color: '#8E8E93', fontSize: 11, marginTop: 1 },
+  badge: { paddingHorizontal: 6, paddingVertical: 3, borderRadius: 4 },
+  badgeText: { color: '#FFF', fontSize: 9, fontWeight: '900' },
+  mainStat: { flexDirection: 'row', alignItems: 'baseline', marginVertical: 8 },
+  statValue: { color: '#1C1C1E', fontSize: 38, fontWeight: '900' },
+  unit: { fontSize: 13, color: '#8E8E93', marginLeft: 4, fontWeight: '700' },
+  gaugeContainer: { height: 10, backgroundColor: '#E5E5EA', borderRadius: 5, marginBottom: 12, overflow: 'hidden', flexDirection: 'row' },
+  gaugeFill: { height: '100%' },
+  footerRow: { borderTopWidth: 1, borderTopColor: '#F2F2F7', paddingTop: 8 },
+  footerLabel: { color: '#8E8E93', fontSize: 9, fontWeight: '800' },
+  footerValue: { color: '#1C1C1E', fontSize: 12, fontWeight: '600', marginTop: 1 },
+  logTitle: { color: '#8E8E93', fontSize: 11, fontWeight: '800', marginVertical: 8, marginLeft: 4 },
+  logBox: { backgroundColor: '#E5E5EA', borderRadius: 8, padding: 12 },
+  logLine: { color: '#1C1C1E', fontSize: 12, fontWeight: '500', marginBottom: 4 }
+});
