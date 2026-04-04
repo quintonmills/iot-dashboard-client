@@ -4,7 +4,7 @@ import {
   Linking, SafeAreaView, Alert 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { removeToken } from '../utils/auth'; // Our JWT helper
+import { removeToken } from '../../utils/auth'; // Our JWT helper
 
 export default function SettingsScreen({ navigation }) {
   
