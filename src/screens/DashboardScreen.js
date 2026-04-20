@@ -1,79 +1,43 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet, Text, View, ScrollView, TouchableOpacity,
-  SafeAreaView, StatusBar, Alert, ActivityIndicator, Animated
+  SafeAreaView, StatusBar, ActivityIndicator, Animated, Easing
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Notifications from 'expo-notifications';
-import { getToken, removeToken } from '../../utils/auth';
+import { getToken } from '../../utils/auth';
 
 const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
-
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
 
 export default function DashboardScreen({ navigation }) {
   const [assets, setAssets] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [logs, setLogs] = useState(["📡 System Live - Monitoring East Point Infrastructure..."]);
+  const pulseAnim = useRef(new Animated.Value(1)).current;
 
-  // Dynamic mapping for multiple gauges
-  const animatedWidths = useRef({}).current;
-  const statusTracker = useRef({});
+  // Start a continuous pulse animation for alerts
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.2, duration: 800, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true })
+      ])
+    ).start();
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
     const fetchAssets = async () => {
       try {
         const token = await getToken();
-        if (!token) {
-          navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
-          return;
-        }
-
         const response = await fetch(`${API_BASE}/assets`, {
           method: 'GET',
           headers: { 'Authorization': `Bearer ${token}` },
         });
-
         const data = await response.json();
-        
-        if (isMounted && data && Array.isArray(data)) {
-          // Filter for only water assets for this portal
-          const waterAssets = data.filter(a => a.industry === 'water');
-          setAssets(waterAssets);
-          
-          waterAssets.forEach(asset => {
-            if (!animatedWidths[asset.id]) {
-              animatedWidths[asset.id] = new Animated.Value(0);
-            }
-
-            // Fill based on 80ft base height
-            const fillLevel = asset.levelFeet / 80;
-            
-            Animated.timing(animatedWidths[asset.id], {
-              toValue: Math.max(0.05, Math.min(1, fillLevel)),
-              duration: 800, 
-              useNativeDriver: false, 
-            }).start();
-
-            // Handle logging per-asset
-            if (asset.status !== statusTracker.current[asset.id]) {
-               if (asset.status === 'CRITICAL LOW') {
-                 setLogs(prev => [`🚨 ALERT: ${asset.name} below 17ft.`, ...prev]);
-               }
-               statusTracker.current[asset.id] = asset.status;
-            }
-          });
-          
-          if (isLoading) setIsLoading(false);
+        if (isMounted) {
+          setAssets(data.filter(a => a.industry === 'water'));
+          setIsLoading(false);
         }
-      } catch (error) {
+      } catch (e) {
         if (isMounted) setIsLoading(false);
       }
     };
@@ -81,88 +45,80 @@ export default function DashboardScreen({ navigation }) {
     const interval = setInterval(fetchAssets, 2000);
     fetchAssets();
     return () => { isMounted = false; clearInterval(interval); };
-  }, [navigation]);
+  }, []);
 
-  const getStatusColor = (status) => {
+  const getStatusTheme = (status) => {
     switch(status) {
-      case 'CRITICAL LOW': return '#c0392b';
-      case 'OVERFLOW RISK': return '#f39c12';
-      case 'OPERATIONAL': return '#27ae60';
-      default: return '#007AFF';
+      case 'CRITICAL LOW': return { color: '#c0392b', icon: 'alert-circle' };
+      case 'OVERFLOW RISK': return { color: '#f39c12', icon: 'warning' };
+      default: return { color: '#27ae60', icon: 'checkmark-circle' };
     }
   };
 
-  if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
-        <Text style={styles.loadingText}>Syncing East Point Telemetry...</Text>
-      </View>
-    );
-  }
+  if (isLoading) return (
+    <View style={styles.centered}><ActivityIndicator size="large" color="#007AFF" /></View>
+  );
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
-
       <View style={styles.header}>
-        <View>
-          <Text style={styles.brand}>EAST POINT</Text>
-          <Text style={styles.subBrand}>WATER AUTHORITY PORTAL</Text>
-        </View>
+        <Text style={styles.brand}>EAST POINT <Text style={styles.subBrand}>LIVE</Text></Text>
         <TouchableOpacity onPress={() => navigation.navigate('Settings')}>
-          <Ionicons name="options-outline" size={24} color="#007AFF" />
+          <Ionicons name="cog-outline" size={26} color="#1C1C1E" />
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.sectionTitle}>ACTIVE INFRASTRUCTURE</Text>
-        
-        {assets.map((asset) => (
-          <View key={asset.id} style={[styles.card, asset.status === 'CRITICAL LOW' ? styles.alertBorder : null]}>
-            <View style={styles.cardHeader}>
-              <View>
-                <Text style={styles.assetName}>{asset.name}</Text>
-                <Text style={styles.assetType}>SignalFire RANGER • Node {asset.id}</Text>
-              </View>
-              <View style={[styles.badge, { backgroundColor: getStatusColor(asset.status) }]}>
-                <Text style={styles.badgeText}>{asset.status}</Text>
-              </View>
-            </View>
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
+        {assets.map((asset) => {
+          const theme = getStatusTheme(asset.status);
+          const isAlert = asset.status !== 'OPERATIONAL';
 
-            <View style={styles.statsRow}>
-              <View style={styles.mainStat}>
-                <Text style={styles.statValue}>{asset.levelFeet.toFixed(1)}</Text>
-                <Text style={styles.unit}>FT</Text>
+          return (
+            <View key={asset.id} style={[styles.card, isAlert && { borderColor: theme.color, borderLightWidth: 2 }]}>
+              <View style={styles.cardHeader}>
+                <View>
+                  <Text style={styles.assetName}>{asset.name}</Text>
+                  <Text style={styles.nodeId}>NODE: {asset.id} • RANGER SERIES</Text>
+                </View>
+                {isAlert && (
+                  <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+                    <Ionicons name={theme.icon} size={24} color={theme.color} />
+                  </Animated.View>
+                )}
               </View>
-              <View style={styles.divider} />
-              <View style={styles.mainStat}>
-                <Text style={styles.statValue}>{asset.pressure.toFixed(1)}</Text>
-                <Text style={styles.unit}>PSI</Text>
+
+              <View style={styles.dataGrid}>
+                <View style={styles.dataPoint}>
+                  <Text style={styles.dataLabel}>PRESSURE</Text>
+                  <Text style={[styles.dataValue, isAlert && { color: theme.color }]}>
+                    {asset.pressure.toFixed(1)} <Text style={styles.dataUnit}>PSI</Text>
+                  </Text>
+                </View>
+                <View style={styles.divider} />
+                <View style={styles.dataPoint}>
+                  <Text style={styles.dataLabel}>LEVEL</Text>
+                  <Text style={styles.dataValue}>
+                    {asset.levelFeet.toFixed(1)} <Text style={styles.dataUnit}>FT</Text>
+                  </Text>
+                </View>
+              </View>
+
+              {/* Threshold indicator bar */}
+              <View style={styles.track}>
+                <View style={[styles.fill, { 
+                  width: `${Math.min((asset.pressure / 85) * 100, 100)}%`, 
+                  backgroundColor: theme.color 
+                }]} />
+              </View>
+
+              <View style={styles.cardFooter}>
+                <Text style={styles.footerText}>CALIBRATION: {asset.thresholds?.minPSI}-{asset.thresholds?.maxPSI} PSI</Text>
+                <Text style={styles.footerText}>STATUS: {asset.status}</Text>
               </View>
             </View>
-            
-            <View style={styles.gaugeContainer}>
-               <Animated.View style={[styles.gaugeFill, { 
-                 flex: animatedWidths[asset.id] || 0.05, 
-                 backgroundColor: getStatusColor(asset.status) 
-               }]} />
-               <Animated.View style={{ flex: Animated.subtract(1, animatedWidths[asset.id] || 0.05) }} />
-            </View>
-
-            <View style={styles.footerRow}>
-              <Text style={styles.footerLabel}>LAST UPDATE: LIVE</Text>
-              <Text style={styles.footerLabel}>THRESHOLD: 78 PSI MAX</Text>
-            </View>
-          </View>
-        ))}
-
-        <Text style={styles.logTitle}>INCIDENT & EVENT LOG</Text>
-        <View style={styles.logBox}>
-          {logs.slice(0, 4).map((log, i) => (
-            <Text key={i} style={styles.logLine}> {log}</Text>
-          ))}
-        </View>
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );
@@ -170,34 +126,22 @@ export default function DashboardScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F2F2F7' },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: 12, color: '#8E8E93', fontWeight: '600' },
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    padding: 20, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#D1D1D6'
-  },
-  brand: { color: '#1C1C1E', fontSize: 20, fontWeight: '900', letterSpacing: 1 },
-  subBrand: { color: '#007AFF', fontSize: 10, fontWeight: '800', marginTop: 2 },
-  sectionTitle: { fontSize: 12, color: '#8E8E93', fontWeight: '700', marginBottom: 12, marginLeft: 4 },
-  scrollContent: { padding: 16 },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, marginBottom: 20,
-    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 },
-  alertBorder: { borderLeftWidth: 5, borderLeftColor: '#c0392b' },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 15 },
-  assetName: { color: '#1C1C1E', fontSize: 17, fontWeight: '800' },
-  assetType: { color: '#8E8E93', fontSize: 11, marginTop: 2 },
-  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  badgeText: { color: '#FFF', fontSize: 10, fontWeight: '900' },
-  statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginVertical: 10 },
-  mainStat: { alignItems: 'center' },
-  divider: { height: 30, width: 1, backgroundColor: '#E5E5EA' },
-  statValue: { color: '#1C1C1E', fontSize: 32, fontWeight: '900' },
-  unit: { fontSize: 12, color: '#8E8E93', fontWeight: '700', marginTop: -4 },
-  gaugeContainer: { height: 12, backgroundColor: '#E5E5EA', borderRadius: 6, marginVertical: 15, overflow: 'hidden', flexDirection: 'row' },
-  gaugeFill: { height: '100%' },
-  footerRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#F2F2F7', paddingTop: 10 },
-  footerLabel: { color: '#8E8E93', fontSize: 10, fontWeight: '800' },
-  logTitle: { color: '#8E8E93', fontSize: 11, fontWeight: '800', marginVertical: 8, marginLeft: 4 },
-  logBox: { backgroundColor: '#1C1C1E', borderRadius: 12, padding: 16 },
-  logLine: { color: '#27ae60', fontSize: 12, fontWeight: '600', marginBottom: 6, fontFamily: 'Courier' }
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', padding: 20, backgroundColor: '#FFF', alignItems: 'center' },
+  brand: { fontSize: 22, fontWeight: '900', color: '#1C1C1E' },
+  subBrand: { color: '#007AFF' },
+  card: { backgroundColor: '#FFF', borderRadius: 20, padding: 20, marginBottom: 16, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+  assetName: { fontSize: 18, fontWeight: '800', color: '#1C1C1E' },
+  nodeId: { fontSize: 10, color: '#8E8E93', fontWeight: '600', marginTop: 2 },
+  dataGrid: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginBottom: 20 },
+  dataPoint: { alignItems: 'center' },
+  dataLabel: { fontSize: 10, fontWeight: '700', color: '#8E8E93', marginBottom: 4 },
+  dataValue: { fontSize: 28, fontWeight: '900', color: '#1C1C1E' },
+  dataUnit: { fontSize: 12, fontWeight: '600', color: '#8E8E93' },
+  divider: { width: 1, height: 30, backgroundColor: '#E5E5EA' },
+  track: { height: 8, backgroundColor: '#E5E5EA', borderRadius: 4, overflow: 'hidden' },
+  fill: { height: '100%' },
+  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 15, borderTopWidth: 0.5, borderTopColor: '#F2F2F7', paddingTop: 10 },
+  footerText: { fontSize: 9, fontWeight: '700', color: '#C7C7CC' }
 });
