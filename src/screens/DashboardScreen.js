@@ -1,28 +1,79 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet, Text, View, ScrollView, TouchableOpacity,
-  SafeAreaView, StatusBar, ActivityIndicator, Animated, Easing
+  SafeAreaView, StatusBar, ActivityIndicator, Animated, Platform
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { getToken } from '../../utils/auth';
 
 const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
+
+// Configure how alerts behave when the app is OPEN
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 export default function DashboardScreen({ navigation }) {
   const [assets, setAssets] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
-  // Start a continuous pulse animation for alerts
+  // --- 1. REGISTRATION LOGIC ---
   useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.2, duration: 800, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true })
-      ])
-    ).start();
+    async function registerForPush() {
+      try {
+        const userToken = await getToken();
+        if (!userToken) return;
+
+        // 1. Request Permissions
+        const { status: existingStatus } = await Notifications.getPermissionsAsync();
+        let finalStatus = existingStatus;
+        if (existingStatus !== 'granted') {
+          const { status } = await Notifications.requestPermissionsAsync();
+          finalStatus = status;
+        }
+
+        if (finalStatus !== 'granted') {
+          console.log('Failed to get push token for push notification!');
+          return;
+        }
+
+        // 2. Get Expo Token
+        // ProjectId is required for EAS builds
+        const projectId = Constants?.expoConfig?.extra?.eas?.projectId || Constants?.easConfig?.projectId;
+        const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
+        const expoToken = tokenData.data;
+
+        console.log("📱 Generated Token:", expoToken);
+
+        // 3. Send to Server
+        const response = await fetch(`${API_BASE}/users/push-token`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${userToken}`,
+          },
+          body: JSON.stringify({ token: expoToken }),
+        });
+
+        if (response.ok) {
+          console.log("✅ Server registered this device.");
+        }
+      } catch (error) {
+        console.log("❌ Registration Error:", error);
+      }
+    }
+
+    registerForPush();
   }, []);
 
+  // --- 2. ASSET POLLING ---
   useEffect(() => {
     let isMounted = true;
     const fetchAssets = async () => {
@@ -45,6 +96,16 @@ export default function DashboardScreen({ navigation }) {
     const interval = setInterval(fetchAssets, 2000);
     fetchAssets();
     return () => { isMounted = false; clearInterval(interval); };
+  }, []);
+
+  // Pulse Animation logic
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.15, duration: 800, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true })
+      ])
+    ).start();
   }, []);
 
   const getStatusTheme = (status) => {
@@ -75,7 +136,7 @@ export default function DashboardScreen({ navigation }) {
           const isAlert = asset.status !== 'OPERATIONAL';
 
           return (
-            <View key={asset.id} style={[styles.card, isAlert && { borderColor: theme.color, borderLightWidth: 2 }]}>
+            <View key={asset.id} style={[styles.card, isAlert && { borderColor: theme.color, borderWidth: 2 }]}>
               <View style={styles.cardHeader}>
                 <View>
                   <Text style={styles.assetName}>{asset.name}</Text>
@@ -104,7 +165,6 @@ export default function DashboardScreen({ navigation }) {
                 </View>
               </View>
 
-              {/* Threshold indicator bar */}
               <View style={styles.track}>
                 <View style={[styles.fill, { 
                   width: `${Math.min((asset.pressure / 85) * 100, 100)}%`, 
