@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { getToken } from '../../utils/auth';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
 
 // THE FIXED 4-POINT GRID (East Point Industrial Zone)
 const EAST_POINT_NODES = [
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   subBrand: { color: '#007AFF' },
   headerSubtitle: { fontSize: 10, fontWeight: '800', color: '#AEAEB2', textTransform: 'uppercase' },
   iconButton: { padding: 8, backgroundColor: '#F0F7FF', borderRadius: 10 },
-  map: { width: width, height: '100%' },
+  map: { width: width, height: height },
   
   markerContainer: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   pulse: { position: 'absolute', width: 34, height: 34, borderRadius: 17 },
