@@ -16,6 +16,9 @@
       "bundleIdentifier": "com.scorekings.levelone",
       "buildNumber": "2",
       "supportsTablet": true,
+      "config": {
+        "googleMapsApiKey": "AIzaSyDi5j-mrwDHvhGunn0hztYJb5wWX-eGh1Q"
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -40,6 +43,11 @@
     "android": {
       "package": "com.scorekings.levelone",
       "versionCode": 2,
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyDi5j-mrwDHvhGunn0hztYJb5wWX-eGh1Q"
+        }
+      },
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
