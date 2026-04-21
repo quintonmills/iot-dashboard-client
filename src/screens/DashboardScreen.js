@@ -11,14 +11,14 @@ const { width } = Dimensions.get('window');
 
 // THE FIXED 4-POINT GRID (East Point Industrial Zone)
 const EAST_POINT_NODES = [
-  { id: 'node-1', name: 'Battery Way Tower', lat: 33.672614, lng: -84.442886, status: 'OPERATIONAL', pressure: 45.0 },
-  { id: 'node-2', name: 'South Commerce Park', lat: 33.6755, lng: -84.4410, status: 'OPERATIONAL', pressure: 42.4 },
-  { id: 'node-3', name: 'Industrial Gateway North', lat: 33.6780, lng: -84.4480, status: 'OPERATIONAL', pressure: 38.9 },
-  { id: 'node-4', name: 'Main Station Alpha', lat: 33.6690, lng: -84.4350, status: 'MAINTENANCE', pressure: 12.5 },
+  { id: 'node-1', name: 'Battery Way Tower', lat: 33.672614, lng: -84.442886, status: 'OPERATIONAL' },
+  { id: 'node-2', name: 'South Commerce Park', lat: 33.6755, lng: -84.4410, status: 'OPERATIONAL' },
+  { id: 'node-3', name: 'Industrial Gateway North', lat: 33.6780, lng: -84.4480, status: 'OPERATIONAL' },
+  { id: 'node-4', name: 'Main Station Alpha', lat: 33.6690, lng: -84.4350, status: 'MAINTENANCE' },
 ];
 
 export default function DashboardScreen({ navigation }) {
-  const [assets, setAssets] = useState(EAST_POINT_NODES); 
+  const [assets, setAssets] = useState(EAST_POINT_NODES); // Default to our 4 nodes immediately
   const [isLoading, setIsLoading] = useState(false);
   const [viewMode, setViewMode] = useState('map');
   const [selectedAsset, setSelectedAsset] = useState(null);
@@ -53,6 +53,7 @@ export default function DashboardScreen({ navigation }) {
           <MapView
             provider={PROVIDER_GOOGLE}
             style={styles.map}
+            // Explicitly centering on the Battery Way Tower
             initialRegion={{
               latitude: 33.672614,
               longitude: -84.442886,
@@ -60,21 +61,20 @@ export default function DashboardScreen({ navigation }) {
               longitudeDelta: 0.025,
             }}
             customMapStyle={silverMapStyle}
-            onPress={() => setSelectedAsset(null)}
           >
             {assets.map((node) => (
               <Marker
                 key={node.id}
                 coordinate={{ latitude: node.lat, longitude: node.lng }}
                 onPress={() => setSelectedAsset(node)}
-                tracksViewChanges={false}
+                tracksViewChanges={false} // Performance optimization for pulsing markers
               >
                 <View style={styles.markerContainer}>
                   <Animated.View style={[
                     styles.pulse, 
                     { 
                       transform: [{ scale: pulseAnim }], 
-                      backgroundColor: node.status === 'OPERATIONAL' ? 'rgba(39, 174, 96, 0.2)' : 'rgba(192, 57, 43, 0.2)' 
+                      backgroundColor: node.status === 'OPERATIONAL' ? 'rgba(39, 174, 96, 0.3)' : 'rgba(192, 57, 43, 0.3)' 
                     }
                   ]} />
                   <View style={[styles.dot, { backgroundColor: node.status === 'OPERATIONAL' ? '#27ae60' : '#c0392b' }]} />
@@ -89,7 +89,7 @@ export default function DashboardScreen({ navigation }) {
               <Text style={styles.cardTitle}>{selectedAsset.name}</Text>
               <Text style={styles.cardValue}>{selectedAsset.status} • NODE {selectedAsset.id.toUpperCase()}</Text>
               
-              <TouchableOpacity 
+             <TouchableOpacity 
                 style={styles.viewBtn}
                 onPress={() => navigation.navigate('Telemetry', { nodeId: selectedAsset.id })}
               >
