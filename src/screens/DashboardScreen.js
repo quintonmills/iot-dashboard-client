@@ -29,8 +29,9 @@ export default function DashboardScreen({ navigation }) {
       const data = await response.json();
       
       const mappedData = data.map(asset => {
+        // Pilot Site Mapping
         if (asset.id === 'water-01' || asset.id === 'node-1') {
-          return { ...asset, name: 'Battery Way Tower', lat: 33.672007, lng: -84.441447, industry: 'water' };
+          return { ...asset, name: 'Battery Way Tower', lat: 33.672007, lng: -84.441447, industry: 'water', threshold: 35 };
         }
         if (asset.id === '1' || asset.id === 'node-2') {
           return { 
@@ -39,10 +40,11 @@ export default function DashboardScreen({ navigation }) {
             lat: 33.63592667301946, 
             lng: -84.4936550304795, 
             industry: 'water',
-            type: 'SignalFire RANGER'
+            type: 'SignalFire RANGER',
+            threshold: 40 
           };
         }
-        return asset;
+        return { ...asset, threshold: 30 };
       });
 
       setAssets(mappedData);
@@ -67,6 +69,11 @@ export default function DashboardScreen({ navigation }) {
     return () => clearInterval(interval);
   }, []);
 
+  const getStatusColor = (node) => {
+    if (!node.pressure || node.pressure < node.threshold) return '#c0392b';
+    return '#27ae60';
+  };
+
   if (isLoading && assets.length === 0) {
     return (
       <View style={styles.loadingContainer}>
@@ -79,6 +86,7 @@ export default function DashboardScreen({ navigation }) {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
       
+      {/* BRAND HEADER */}
       <View style={styles.header}>
         <View>
           <Text style={styles.brand}>LEVEL<Text style={styles.subBrand}>ONE</Text></Text>
@@ -94,7 +102,6 @@ export default function DashboardScreen({ navigation }) {
           <MapView
             provider={PROVIDER_GOOGLE}
             style={styles.map}
-            // Center point adjusted and deltas increased to show both markers
             initialRegion={{
               latitude: 33.6540,
               longitude: -84.4675,
@@ -115,26 +122,47 @@ export default function DashboardScreen({ navigation }) {
                     styles.pulse, 
                     { 
                       transform: [{ scale: pulseAnim }], 
-                      backgroundColor: node.status === 'OPERATIONAL' ? 'rgba(39, 174, 96, 0.3)' : 'rgba(192, 57, 43, 0.3)' 
+                      backgroundColor: node.pressure < node.threshold ? 'rgba(192, 57, 43, 0.3)' : 'rgba(39, 174, 96, 0.3)' 
                     }
                   ]} />
-                  <View style={[styles.dot, { backgroundColor: node.status === 'OPERATIONAL' ? '#27ae60' : '#c0392b' }]} />
+                  <View style={[styles.dot, { backgroundColor: getStatusColor(node) }]} />
                 </View>
               </Marker>
             ))}
           </MapView>
 
+          {/* REFORMATTED OVERLAY CARD */}
           {selectedAsset && (
             <View style={styles.overlayCard}>
               <View style={styles.indicator} />
-              <Text style={styles.cardTitle}>{selectedAsset.name}</Text>
-              <Text style={styles.cardValue}>{selectedAsset.status} • {selectedAsset.type}</Text>
               
-             <TouchableOpacity 
-                style={styles.viewBtn}
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.cardTextGroup}>
+                  <Text style={styles.cardTitle}>{selectedAsset.name}</Text>
+                  <Text style={styles.cardValue}>{selectedAsset.status} • {selectedAsset.type}</Text>
+                </View>
+                <View style={styles.cardStatGroup}>
+                  <Text style={styles.statLabel}>CURRENT</Text>
+                  <Text style={[styles.statValue, { color: getStatusColor(selectedAsset) }]}>
+                    {selectedAsset.pressure?.toFixed(1)} <Text style={styles.statUnit}>PSI</Text>
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.previewGraphContainer}>
+                <Text style={styles.previewLabel}>24H TREND (PREVIEW)</Text>
+                <View style={styles.previewBarRow}>
+                  {[35, 45, 42, 30, 44, 48, 50, 40].map((val, i) => (
+                    <View key={i} style={[styles.previewBar, { height: (val / 60) * 35 }]} />
+                  ))}
+                </View>
+              </View>
+              
+              <TouchableOpacity 
+                style={styles.mainActionBtn}
                 onPress={() => navigation.navigate('Telemetry', { nodeId: selectedAsset.id })}
               >
-                <Text style={styles.viewBtnText}>SYSTEM TELEMETRY</Text>
+                <Text style={styles.mainActionBtnText}>VIEW FULL HISTORICAL DATA</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -148,8 +176,10 @@ export default function DashboardScreen({ navigation }) {
                   <Text style={styles.listName}>{node.name}</Text>
                   <Text style={styles.listNodeId}>NODE ID: {node.id.toUpperCase()}</Text>
                 </View>
-                <View style={[styles.statusBadge, { backgroundColor: node.status === 'OPERATIONAL' ? '#E8F5E9' : '#FFEBEE' }]}>
-                  <Text style={[styles.statusText, { color: node.status === 'OPERATIONAL' ? '#2E7D32' : '#C62828' }]}>{node.status}</Text>
+                <View style={[styles.statusBadge, { backgroundColor: node.pressure < node.threshold ? '#FFEBEE' : '#E8F5E9' }]}>
+                  <Text style={[styles.statusText, { color: node.pressure < node.threshold ? '#C62828' : '#2E7D32' }]}>
+                    {node.pressure < node.threshold ? 'ALERT' : 'STABLE'}
+                  </Text>
                 </View>
               </View>
 
@@ -165,7 +195,7 @@ export default function DashboardScreen({ navigation }) {
                     styles.progressBarFill, 
                     { 
                       width: `${(node.pressure / 80) * 100}%`, 
-                      backgroundColor: node.status === 'OPERATIONAL' ? '#007AFF' : '#C62828' 
+                      backgroundColor: getStatusColor(node) 
                     }
                   ]} />
                 </View>
@@ -199,24 +229,61 @@ const styles = StyleSheet.create({
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   flexOne: { flex: 1 },
   header: { flexDirection: 'row', justifyContent: 'space-between', padding: 20, borderBottomWidth: 1, borderBottomColor: '#F2F2F7', alignItems: 'center' },
-  brand: { fontSize: 24, fontWeight: '900', color: '#1C1C1E' },
+  brand: { fontSize: 24, fontWeight: '900', color: '#1C1C1E', letterSpacing: -1 },
   subBrand: { color: '#007AFF' },
   headerSubtitle: { fontSize: 10, fontWeight: '800', color: '#AEAEB2', textTransform: 'uppercase' },
   iconButton: { padding: 8, backgroundColor: '#F0F7FF', borderRadius: 10 },
   map: { width: width, height: height },
+  
   markerContainer: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   pulse: { position: 'absolute', width: 34, height: 34, borderRadius: 17 },
   dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: '#FFF', elevation: 4 },
-  overlayCard: { position: 'absolute', bottom: 30, left: 15, right: 15, backgroundColor: '#FFF', padding: 24, borderRadius: 28, shadowOpacity: 0.1, shadowRadius: 20, elevation: 5 },
-  indicator: { width: 36, height: 4, backgroundColor: '#E5E5EA', borderRadius: 2, alignSelf: 'center', marginBottom: 15 },
-  cardTitle: { fontSize: 18, fontWeight: '800', color: '#1C1C1E' },
-  cardValue: { fontSize: 12, color: '#8E8E93', fontWeight: '700', marginTop: 4, textTransform: 'uppercase' },
-  viewBtn: { marginTop: 20, backgroundColor: '#007AFF', padding: 16, borderRadius: 16, alignItems: 'center' },
-  viewBtnText: { color: '#FFF', fontWeight: '900', fontSize: 12, letterSpacing: 1 },
+  
+  overlayCard: { 
+    position: 'absolute', 
+    bottom: 34, 
+    left: 16, 
+    right: 16, 
+    backgroundColor: '#FFF', 
+    padding: 24, 
+    borderRadius: 32, 
+    shadowColor: '#000',
+    shadowOpacity: 0.1, 
+    shadowRadius: 15, 
+    elevation: 10 
+  },
+  indicator: { width: 36, height: 4, backgroundColor: '#E5E5EA', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  cardTitle: { fontSize: 20, fontWeight: '900', color: '#1C1C1E', letterSpacing: -0.5 },
+  cardValue: { fontSize: 11, color: '#AEAEB2', fontWeight: '700', marginTop: 4, textTransform: 'uppercase' },
+  
+  cardStatGroup: { alignItems: 'flex-end' },
+  statLabel: { fontSize: 9, fontWeight: '800', color: '#AEAEB2', letterSpacing: 0.5 },
+  statValue: { fontSize: 22, fontWeight: '900', letterSpacing: -1 },
+  statUnit: { fontSize: 12, color: '#AEAEB2', fontWeight: '600' },
+
+  previewGraphContainer: { marginTop: 25, marginBottom: 25 },
+  previewLabel: { fontSize: 9, fontWeight: '800', color: '#AEAEB2', marginBottom: 12 },
+  previewBarRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', height: 40 },
+  previewBar: { width: (width - 120) / 8, backgroundColor: '#F2F2F7', borderRadius: 6 },
+
+  mainActionBtn: { 
+    backgroundColor: '#1C1C1E', 
+    paddingVertical: 18, 
+    borderRadius: 18, 
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 4 }
+  },
+  mainActionBtnText: { color: '#FFF', fontWeight: '900', fontSize: 12, letterSpacing: 1 },
+
   listPadding: { padding: 16 },
-  listCard: { backgroundColor: '#FFF', padding: 20, borderRadius: 28, marginBottom: 16, borderWidth: 1, borderColor: '#F2F2F7' },
+  listCard: { backgroundColor: '#FFF', padding: 24, borderRadius: 32, marginBottom: 16, borderWidth: 1, borderColor: '#F2F2F7' },
   listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-  listName: { fontSize: 17, fontWeight: '800', color: '#1C1C1E' },
+  listName: { fontSize: 18, fontWeight: '800', color: '#1C1C1E' },
   listNodeId: { fontSize: 11, color: '#AEAEB2', fontWeight: '700', marginTop: 2 },
   statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   statusText: { fontSize: 10, fontWeight: '800' },
@@ -226,6 +293,6 @@ const styles = StyleSheet.create({
   progressValue: { fontSize: 13, fontWeight: '800', color: '#1C1C1E' },
   progressBarBg: { height: 8, backgroundColor: '#F2F2F7', borderRadius: 4, overflow: 'hidden' },
   progressBarFill: { height: '100%', borderRadius: 4 },
-  listActionBtn: { backgroundColor: '#F0F7FF', padding: 16, borderRadius: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#D0E6FF' },
+  listActionBtn: { backgroundColor: '#F0F7FF', padding: 16, borderRadius: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
   listActionText: { color: '#007AFF', fontWeight: '900', fontSize: 11, letterSpacing: 0.5, marginRight: 8 }
 });
