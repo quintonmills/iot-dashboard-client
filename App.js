@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import LoginScreen from './src/screens/LoginScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import TelemetryScreen from './src/screens/TelemetryScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -37,6 +38,11 @@ export default function App() {
             presentation: 'modal' // Makes it slide up on iOS
           }} 
         />
+        <Stack.Screen 
+  name="Telemetry" 
+  component={TelemetryScreen} 
+  options={{ headerShown: false }} 
+/>
 
       </Stack.Navigator>
     </NavigationContainer>
