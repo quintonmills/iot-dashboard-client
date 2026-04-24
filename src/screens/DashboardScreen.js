@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet, Text, View, ScrollView, TouchableOpacity,
-  SafeAreaView, StatusBar, ActivityIndicator, Animated, Dimensions
+  SafeAreaView, StatusBar, ActivityIndicator, Animated, Dimensions, Clipboard
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
@@ -13,10 +13,13 @@ const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
 export default function DashboardScreen({ navigation }) {
   const [assets, setAssets] = useState([]); 
   const [isLoading, setIsLoading] = useState(true);
-  const [industry, setIndustry] = useState('water'); // Default to water
+  const [industry, setIndustry] = useState('water');
   const [viewMode, setViewMode] = useState('map');
   const [selectedAsset, setSelectedAsset] = useState(null);
+
+  // Animation Refs
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  const borderPulse = useRef(new Animated.Value(0)).current;
   const mapRef = useRef(null);
 
   // Industry Configuration
@@ -36,20 +39,30 @@ export default function DashboardScreen({ navigation }) {
       
       const data = await response.json();
       
-      // In a real scenario, the industry type would come from your login/JWT payload
-      // For now, we derive it from the first asset or a default
       if (Array.isArray(data) && data.length > 0) {
         setIndustry(data[0].industry || 'water');
         
-        const validatedData = data.map(asset => ({
-          ...asset,
-          lat: parseFloat(asset.lat),
-          lng: parseFloat(asset.lng),
-          pressure: parseFloat(asset.pressure_psi || 0),
-          threshold: parseFloat(asset.alert_threshold_low || 35)
-        })).filter(asset => isFuel ? true : (!isNaN(asset.lat) && !isNaN(asset.lng)));
+        const processed = data.map(asset => {
+          const current = parseFloat(asset.pressure_psi || 0);
+          const threshold = parseFloat(asset.alert_threshold_low || 35);
+          
+          // Fuel-Specific Calculations
+          const gallons = (current / 100) * 1000;
+          const runway = current > threshold ? (current / 18).toFixed(1) : (current / 45).toFixed(1);
 
-        setAssets(validatedData);
+          return {
+            ...asset,
+            lat: parseFloat(asset.lat),
+            lng: parseFloat(asset.lng),
+            pressure: current,
+            threshold: threshold,
+            gallons: gallons,
+            runway: runway,
+            isCritical: current < threshold
+          };
+        }).filter(asset => isFuel ? true : (!isNaN(asset.lat) && !isNaN(asset.lng)));
+
+        setAssets(isFuel ? processed.sort((a,b) => a.pressure - b.pressure) : processed);
       }
     } catch (error) {
       console.error("Critical Dashboard Sync Error:", error);
@@ -62,6 +75,7 @@ export default function DashboardScreen({ navigation }) {
     fetchAssets();
     const interval = setInterval(fetchAssets, 10000); 
     
+    // Water Map Pulse
     Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, { toValue: 1.3, duration: 1000, useNativeDriver: true }),
@@ -69,8 +83,23 @@ export default function DashboardScreen({ navigation }) {
       ])
     ).start();
 
+    // Fuel Border Pulse
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(borderPulse, { toValue: 1, duration: 1200, useNativeDriver: false }),
+        Animated.timing(borderPulse, { toValue: 0, duration: 1200, useNativeDriver: false })
+      ])
+    ).start();
+
     return () => clearInterval(interval);
   }, []);
+
+  const copyManifest = (node) => {
+    const topOff = 1000 - node.gallons;
+    const manifest = `REFUEL REQUEST\nAsset: ${node.name}\nCurrent: ${node.gallons.toFixed(0)}g\nReq. Volume: ~${topOff.toFixed(0)}g\nStatus: ${node.isCritical ? 'CRITICAL' : 'STABLE'}`;
+    Clipboard.setString(manifest);
+    alert("Manifest copied to clipboard!");
+  };
 
   const getStatusColor = (node) => (node.pressure < node.threshold ? '#E74C3C' : '#2ECC71');
 
@@ -97,7 +126,7 @@ export default function DashboardScreen({ navigation }) {
         
         {!isFuel && (
           <TouchableOpacity 
-            style={[styles.iconButton, { backgroundColor: isFuel ? '#FFF9F0' : '#F0F7FF' }]} 
+            style={[styles.iconButton, { backgroundColor: '#F0F7FF' }]} 
             onPress={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}
           >
             <Ionicons name={viewMode === 'map' ? "layers" : "map"} size={20} color={themeColor} />
@@ -105,90 +134,130 @@ export default function DashboardScreen({ navigation }) {
         )}
       </View>
 
-      {/* Conditional Rendering: Fuel gets List Only, Water gets Map Toggle */}
-      {isFuel || viewMode === 'list' ? (
+      {isFuel ? (
+        /* FUEL INDUSTRY: ADAPTIVE LOGISTICS DASHBOARD */
         <ScrollView contentContainerStyle={styles.listPadding}>
-          {isFuel && (
-            <View style={styles.lotInfoCard}>
-              <Text style={styles.lotTitle}>Facility Lot Assets</Text>
-              <Text style={styles.lotSub}>Local hardware monitoring active</Text>
+          <View style={styles.fleetHeader}>
+            <Text style={styles.fleetVal}>~4.2 DAYS</Text>
+            <Text style={styles.fleetSub}>AVG FLEET RUNWAY</Text>
+          </View>
+
+          {assets.length < 3 ? (
+            /* HERO MODE (1-2 Tanks) */
+            assets.map((node) => {
+              const borderCol = borderPulse.interpolate({
+                inputRange: [0, 1],
+                outputRange: [node.isCritical ? '#E74C3C' : '#F2F2F7', node.isCritical ? '#FF3B3040' : '#F2F2F7']
+              });
+              return (
+                <Animated.View key={node.id} style={[styles.heroCard, { borderColor: borderCol, borderWidth: node.isCritical ? 2 : 1 }]}>
+                  <View style={styles.heroMain}>
+                    <View style={styles.tankGraphicContainer}>
+                      <View style={[styles.liquidLevel, { height: `${node.pressure}%`, backgroundColor: node.isCritical ? '#E74C3C' : themeColor }]} />
+                    </View>
+                    <View style={styles.heroData}>
+                      <Text style={styles.heroRunway}>{node.runway} DAYS</Text>
+                      <Text style={styles.heroRunwaySub}>UNTIL EMPTY</Text>
+                      <Text style={styles.heroGallons}>{node.gallons.toFixed(0)} / 1000 gal</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.heroName}>{node.name}</Text>
+                  <View style={styles.heroActions}>
+                    {node.isCritical && (
+                      <TouchableOpacity style={styles.heroDispatchBtn} onPress={() => copyManifest(node)}>
+                        <Text style={styles.heroDispatchText}>PREPARE ORDER</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity style={styles.heroDetailsBtn} onPress={() => navigation.navigate('Telemetry', { nodeId: node.id, industry: industry })}>
+                      <Text style={styles.heroDetailsText}>SENSORS</Text>
+                    </TouchableOpacity>
+                  </View>
+                </Animated.View>
+              );
+            })
+          ) : (
+            /* MATRIX MODE (3+ Tanks) */
+            <View style={styles.grid}>
+              {assets.map((node) => (
+                <TouchableOpacity 
+                  key={node.id} 
+                  style={[styles.matrixCard, { borderLeftColor: node.isCritical ? '#E74C3C' : themeColor }]}
+                  onPress={() => navigation.navigate('Telemetry', { nodeId: node.id, industry: industry })}
+                >
+                  <Text style={styles.matrixRunway}>{node.runway}d</Text>
+                  <Text style={styles.matrixName} numberOfLines={1}>{node.name}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
           )}
-          
-          {assets.map((node) => (
-            <TouchableOpacity 
-              key={node.id} 
-              style={styles.listCard}
-              onPress={() => navigation.navigate('Telemetry', { nodeId: node.id, industry: industry })}
-            >
-              <View style={styles.listMain}>
-                <Text style={styles.listName}>{node.name}</Text>
-                <Text style={styles.listData}>
-                  {node.pressure.toFixed(1)} {unitLabel} • THRESHOLD: {node.threshold}
-                </Text>
-              </View>
-              <View style={[styles.statusIndicator, { backgroundColor: getStatusColor(node) }]} />
-            </TouchableOpacity>
-          ))}
         </ScrollView>
       ) : (
-        <View style={styles.flexOne}>
-          <MapView
-            ref={mapRef}
-            provider={PROVIDER_GOOGLE}
-            style={styles.map}
-            initialRegion={{
-              latitude: 33.6540,
-              longitude: -84.4675,
-              latitudeDelta: 0.1,
-              longitudeDelta: 0.1,
-            }}
-            customMapStyle={silverMapStyle}
-          >
+        /* WATER INDUSTRY: ORIGINAL MAP/LIST DASHBOARD */
+        viewMode === 'list' ? (
+          <ScrollView contentContainerStyle={styles.listPadding}>
             {assets.map((node) => (
-              <Marker
-                key={node.id}
-                coordinate={{ latitude: node.lat, longitude: node.lng }}
-                onPress={() => setSelectedAsset(node)}
-              >
-                <View style={styles.markerContainer}>
-                  <Animated.View style={[
-                    styles.pulse, 
-                    { 
-                      transform: [{ scale: pulseAnim }], 
-                      backgroundColor: getStatusColor(node) + '40'
-                    }
-                  ]} />
-                  <View style={[styles.dot, { backgroundColor: getStatusColor(node) }]} />
-                </View>
-              </Marker>
-            ))}
-          </MapView>
-
-          {selectedAsset && (
-            <View style={styles.overlayCard}>
-              <View style={styles.cardHeader}>
-                <View>
-                  <Text style={styles.cardTitle}>{selectedAsset.name}</Text>
-                  <Text style={styles.cardSub}>{selectedAsset.id.toUpperCase()}</Text>
-                </View>
-                <View style={styles.statBox}>
-                  <Text style={[styles.statValue, { color: getStatusColor(selectedAsset) }]}>
-                    {selectedAsset.pressure.toFixed(1)}
-                  </Text>
-                  <Text style={styles.statUnit}>{unitLabel}</Text>
-                </View>
-              </View>
-              
               <TouchableOpacity 
-                style={styles.primaryBtn}
-                onPress={() => navigation.navigate('Telemetry', { nodeId: selectedAsset.id, industry: industry })}
+                key={node.id} 
+                style={styles.listCard}
+                onPress={() => navigation.navigate('Telemetry', { nodeId: node.id, industry: industry })}
               >
-                <Text style={styles.primaryBtnText}>ANALYZE NODE TELEMETRY</Text>
+                <View style={styles.listMain}>
+                  <Text style={styles.listName}>{node.name}</Text>
+                  <Text style={styles.listData}>
+                    {node.pressure.toFixed(1)} {unitLabel} • THRESHOLD: {node.threshold}
+                  </Text>
+                </View>
+                <View style={[styles.statusIndicator, { backgroundColor: getStatusColor(node) }]} />
               </TouchableOpacity>
-            </View>
-          )}
-        </View>
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={styles.flexOne}>
+            <MapView
+              ref={mapRef}
+              provider={PROVIDER_GOOGLE}
+              style={styles.map}
+              initialRegion={{ latitude: 33.6540, longitude: -84.4675, latitudeDelta: 0.1, longitudeDelta: 0.1 }}
+              customMapStyle={silverMapStyle}
+            >
+              {assets.map((node) => (
+                <Marker
+                  key={node.id}
+                  coordinate={{ latitude: node.lat, longitude: node.lng }}
+                  onPress={() => setSelectedAsset(node)}
+                >
+                  <View style={styles.markerContainer}>
+                    <Animated.View style={[styles.pulse, { transform: [{ scale: pulseAnim }], backgroundColor: getStatusColor(node) + '40' }]} />
+                    <View style={[styles.dot, { backgroundColor: getStatusColor(node) }]} />
+                  </View>
+                </Marker>
+              ))}
+            </MapView>
+
+            {selectedAsset && (
+              <View style={styles.overlayCard}>
+                <View style={styles.cardHeader}>
+                  <View>
+                    <Text style={styles.cardTitle}>{selectedAsset.name}</Text>
+                    <Text style={styles.cardSub}>{selectedAsset.id.toUpperCase()}</Text>
+                  </View>
+                  <View style={styles.statBox}>
+                    <Text style={[styles.statValue, { color: getStatusColor(selectedAsset) }]}>
+                      {selectedAsset.pressure.toFixed(1)}
+                    </Text>
+                    <Text style={styles.statUnit}>{unitLabel}</Text>
+                  </View>
+                </View>
+                <TouchableOpacity 
+                  style={styles.primaryBtn}
+                  onPress={() => navigation.navigate('Telemetry', { nodeId: selectedAsset.id, industry: industry })}
+                >
+                  <Text style={styles.primaryBtnText}>ANALYZE NODE TELEMETRY</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )
       )}
     </SafeAreaView>
   );
@@ -201,6 +270,7 @@ const silverMapStyle = [
 ];
 
 const styles = StyleSheet.create({
+  // Original Base Styles
   container: { flex: 1, backgroundColor: '#FFF' },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { marginTop: 15, fontSize: 10, fontWeight: '800', letterSpacing: 2, color: '#8E8E93' },
@@ -223,14 +293,34 @@ const styles = StyleSheet.create({
   primaryBtn: { backgroundColor: '#1C1C1E', padding: 18, borderRadius: 12, alignItems: 'center' },
   primaryBtnText: { color: '#FFF', fontWeight: '800', fontSize: 12, letterSpacing: 1 },
   listPadding: { padding: 20 },
-  lotInfoCard: { marginBottom: 20, padding: 10 },
-  lotTitle: { fontSize: 18, fontWeight: '800', color: '#1C1C1E' },
-  lotSub: { fontSize: 12, color: '#AEAEB2' },
   listCard: { flexDirection: 'row', backgroundColor: '#F9F9F9', padding: 20, borderRadius: 16, marginBottom: 12, alignItems: 'center' },
   listMain: { flex: 1 },
   listName: { fontSize: 16, fontWeight: '700' },
   listData: { fontSize: 12, color: '#8E8E93', marginTop: 4 },
   statusIndicator: { width: 8, height: 8, borderRadius: 4 },
-  emptyState: { alignItems: 'center', marginTop: 100 },
-  emptyText: { marginTop: 20, color: '#8E8E93', textAlign: 'center', fontSize: 14 }
+
+  // Fuel Hero Styles
+  fleetHeader: { backgroundColor: '#1C1C1E', padding: 25, borderRadius: 24, marginBottom: 20, alignItems: 'center' },
+  fleetVal: { color: '#FFF', fontSize: 32, fontWeight: '900' },
+  fleetSub: { color: '#8E8E93', fontSize: 10, fontWeight: '700', marginTop: 5 },
+  heroCard: { backgroundColor: '#FFF', borderRadius: 24, padding: 20, marginBottom: 20, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
+  heroMain: { flexDirection: 'row', alignItems: 'center', marginBottom: 15 },
+  tankGraphicContainer: { width: 10, height: 60, backgroundColor: '#F2F2F7', borderRadius: 5, overflow: 'hidden', marginRight: 20 },
+  liquidLevel: { width: '100%', position: 'absolute', bottom: 0 },
+  heroData: { flex: 1 },
+  heroRunway: { fontSize: 28, fontWeight: '900', color: '#1C1C1E' },
+  heroRunwaySub: { fontSize: 10, fontWeight: '700', color: '#AEAEB2' },
+  heroGallons: { fontSize: 12, fontWeight: '600', color: '#8E8E93', marginTop: 4 },
+  heroName: { fontSize: 16, fontWeight: '800', color: '#1C1C1E', marginBottom: 15 },
+  heroActions: { flexDirection: 'row', gap: 8 },
+  heroDispatchBtn: { flex: 1.5, backgroundColor: '#E74C3C', padding: 12, borderRadius: 10, alignItems: 'center' },
+  heroDispatchText: { color: '#FFF', fontSize: 10, fontWeight: '900' },
+  heroDetailsBtn: { flex: 1, backgroundColor: '#F2F2F7', padding: 12, borderRadius: 10, alignItems: 'center' },
+  heroDetailsText: { color: '#1C1C1E', fontSize: 10, fontWeight: '800' },
+
+  // Fuel Matrix Styles
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  matrixCard: { width: '48%', backgroundColor: '#F9F9F9', padding: 15, borderRadius: 16, marginBottom: 15, borderLeftWidth: 4 },
+  matrixRunway: { fontSize: 16, fontWeight: '900' },
+  matrixName: { fontSize: 9, fontWeight: '600', color: '#AEAEB2', marginTop: 4 }
 });
