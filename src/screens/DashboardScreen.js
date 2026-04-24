@@ -13,10 +13,16 @@ const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
 export default function DashboardScreen({ navigation }) {
   const [assets, setAssets] = useState([]); 
   const [isLoading, setIsLoading] = useState(true);
+  const [industry, setIndustry] = useState('water'); // Default to water
   const [viewMode, setViewMode] = useState('map');
   const [selectedAsset, setSelectedAsset] = useState(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const mapRef = useRef(null);
+
+  // Industry Configuration
+  const isFuel = industry === 'fuel';
+  const themeColor = isFuel ? '#F39C12' : '#007AFF';
+  const unitLabel = isFuel ? '%' : 'PSI';
 
   const fetchAssets = async () => {
     try {
@@ -30,16 +36,18 @@ export default function DashboardScreen({ navigation }) {
       
       const data = await response.json();
       
-      // STRICT DATA POLICY: No faking coordinates. 
-      // If the DB doesn't provide them, the asset is considered "Malconfigured"
-      if (Array.isArray(data)) {
+      // In a real scenario, the industry type would come from your login/JWT payload
+      // For now, we derive it from the first asset or a default
+      if (Array.isArray(data) && data.length > 0) {
+        setIndustry(data[0].industry || 'water');
+        
         const validatedData = data.map(asset => ({
           ...asset,
           lat: parseFloat(asset.lat),
           lng: parseFloat(asset.lng),
           pressure: parseFloat(asset.pressure_psi || 0),
           threshold: parseFloat(asset.alert_threshold_low || 35)
-        })).filter(asset => !isNaN(asset.lat) && !isNaN(asset.lng));
+        })).filter(asset => isFuel ? true : (!isNaN(asset.lat) && !isNaN(asset.lng)));
 
         setAssets(validatedData);
       }
@@ -52,7 +60,7 @@ export default function DashboardScreen({ navigation }) {
 
   useEffect(() => {
     fetchAssets();
-    const interval = setInterval(fetchAssets, 10000); // 10s poll for scale
+    const interval = setInterval(fetchAssets, 10000); 
     
     Animated.loop(
       Animated.sequence([
@@ -69,7 +77,7 @@ export default function DashboardScreen({ navigation }) {
   if (isLoading && assets.length === 0) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
+        <ActivityIndicator size="large" color={themeColor} />
         <Text style={styles.loadingText}>ESTABLISHING CORE LINK...</Text>
       </View>
     );
@@ -81,15 +89,49 @@ export default function DashboardScreen({ navigation }) {
       
       <View style={styles.header}>
         <View>
-          <Text style={styles.brand}>LEVEL<Text style={{color: '#007AFF'}}>ONE</Text></Text>
-          <Text style={styles.headerSubtitle}>System Command • Real-Time Telemetry</Text>
+          <Text style={styles.brand}>LEVEL<Text style={{color: themeColor}}>ONE</Text></Text>
+          <Text style={styles.headerSubtitle}>
+            {isFuel ? 'Fuel Logistics' : 'Water Authority'} • Command
+          </Text>
         </View>
-        <TouchableOpacity style={styles.iconButton} onPress={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}>
-          <Ionicons name={viewMode === 'map' ? "layers" : "map"} size={20} color="#007AFF" />
-        </TouchableOpacity>
+        
+        {!isFuel && (
+          <TouchableOpacity 
+            style={[styles.iconButton, { backgroundColor: isFuel ? '#FFF9F0' : '#F0F7FF' }]} 
+            onPress={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}
+          >
+            <Ionicons name={viewMode === 'map' ? "layers" : "map"} size={20} color={themeColor} />
+          </TouchableOpacity>
+        )}
       </View>
 
-      {viewMode === 'map' ? (
+      {/* Conditional Rendering: Fuel gets List Only, Water gets Map Toggle */}
+      {isFuel || viewMode === 'list' ? (
+        <ScrollView contentContainerStyle={styles.listPadding}>
+          {isFuel && (
+            <View style={styles.lotInfoCard}>
+              <Text style={styles.lotTitle}>Facility Lot Assets</Text>
+              <Text style={styles.lotSub}>Local hardware monitoring active</Text>
+            </View>
+          )}
+          
+          {assets.map((node) => (
+            <TouchableOpacity 
+              key={node.id} 
+              style={styles.listCard}
+              onPress={() => navigation.navigate('Telemetry', { nodeId: node.id, industry: industry })}
+            >
+              <View style={styles.listMain}>
+                <Text style={styles.listName}>{node.name}</Text>
+                <Text style={styles.listData}>
+                  {node.pressure.toFixed(1)} {unitLabel} • THRESHOLD: {node.threshold}
+                </Text>
+              </View>
+              <View style={[styles.statusIndicator, { backgroundColor: getStatusColor(node) }]} />
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      ) : (
         <View style={styles.flexOne}>
           <MapView
             ref={mapRef}
@@ -134,41 +176,19 @@ export default function DashboardScreen({ navigation }) {
                   <Text style={[styles.statValue, { color: getStatusColor(selectedAsset) }]}>
                     {selectedAsset.pressure.toFixed(1)}
                   </Text>
-                  <Text style={styles.statUnit}>PSI</Text>
+                  <Text style={styles.statUnit}>{unitLabel}</Text>
                 </View>
               </View>
               
               <TouchableOpacity 
                 style={styles.primaryBtn}
-                onPress={() => navigation.navigate('Telemetry', { nodeId: selectedAsset.id })}
+                onPress={() => navigation.navigate('Telemetry', { nodeId: selectedAsset.id, industry: industry })}
               >
                 <Text style={styles.primaryBtnText}>ANALYZE NODE TELEMETRY</Text>
               </TouchableOpacity>
             </View>
           )}
         </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.listPadding}>
-          {assets.map((node) => (
-            <TouchableOpacity 
-              key={node.id} 
-              style={styles.listCard}
-              onPress={() => navigation.navigate('Telemetry', { nodeId: node.id })}
-            >
-              <View style={styles.listMain}>
-                <Text style={styles.listName}>{node.name}</Text>
-                <Text style={styles.listData}>{node.pressure.toFixed(1)} PSI • THRESHOLD: {node.threshold}</Text>
-              </View>
-              <View style={[styles.statusIndicator, { backgroundColor: getStatusColor(node) }]} />
-            </TouchableOpacity>
-          ))}
-          {assets.length === 0 && (
-            <View style={styles.emptyState}>
-              <Ionicons name="alert-circle-outline" size={48} color="#AEAEB2" />
-              <Text style={styles.emptyText}>No Active Nodes found with valid coordinates.</Text>
-            </View>
-          )}
-        </ScrollView>
       )}
     </SafeAreaView>
   );
@@ -188,7 +208,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', padding: 20, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#F2F2F7' },
   brand: { fontSize: 22, fontWeight: '900', letterSpacing: -1 },
   headerSubtitle: { fontSize: 9, fontWeight: '700', color: '#AEAEB2', textTransform: 'uppercase' },
-  iconButton: { padding: 8, backgroundColor: '#F0F7FF', borderRadius: 8 },
+  iconButton: { padding: 8, borderRadius: 8 },
   map: { width: width, height: height },
   markerContainer: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   pulse: { position: 'absolute', width: 24, height: 24, borderRadius: 12 },
@@ -203,6 +223,9 @@ const styles = StyleSheet.create({
   primaryBtn: { backgroundColor: '#1C1C1E', padding: 18, borderRadius: 12, alignItems: 'center' },
   primaryBtnText: { color: '#FFF', fontWeight: '800', fontSize: 12, letterSpacing: 1 },
   listPadding: { padding: 20 },
+  lotInfoCard: { marginBottom: 20, padding: 10 },
+  lotTitle: { fontSize: 18, fontWeight: '800', color: '#1C1C1E' },
+  lotSub: { fontSize: 12, color: '#AEAEB2' },
   listCard: { flexDirection: 'row', backgroundColor: '#F9F9F9', padding: 20, borderRadius: 16, marginBottom: 12, alignItems: 'center' },
   listMain: { flex: 1 },
   listName: { fontSize: 16, fontWeight: '700' },
