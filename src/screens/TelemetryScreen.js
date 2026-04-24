@@ -20,10 +20,7 @@ export default function TelemetryScreen({ route, navigation }) {
   const fetchTelemetry = useCallback(async () => {
     try {
       const token = await getToken();
-      
-      // DEBUG: Log the nodeId we are fetching for
-      console.log(`📡 Fetching telemetry for Node ID: ${nodeId}`);
-
+    
       const response = await fetch(`${API_BASE_URL}/assets/${nodeId}/telemetry`, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -34,9 +31,7 @@ export default function TelemetryScreen({ route, navigation }) {
       if (response.ok) {
         const data = await response.json();
         
-        // DEBUG: Check if we actually got data back
-        console.log("✅ Received Telemetry:", data.current?.pressure_psi, "PSI");
-
+  
         setTelemetry({
           current: data.current || { pressure_psi: 0, battery_voltage: 0, rssi: 0 },
           trend: data.trend || []
