@@ -4,23 +4,32 @@ import {
   ScrollView, Dimensions, ActivityIndicator, StatusBar 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getToken } from '../../utils/auth'; // Ensure this path is correct
+import { getToken } from '../../utils/auth'; 
 
 const { width } = Dimensions.get('window');
 const API_BASE_URL = "https://server-core-1-1.onrender.com/api/v1";
 
 export default function TelemetryScreen({ route, navigation }) {
-  const { nodeId } = route.params; 
+  const { nodeId, industry = 'water' } = route.params; 
   const [loading, setLoading] = useState(true);
   const [telemetry, setTelemetry] = useState({
     current: { pressure_psi: 0, battery_voltage: 0, rssi: 0 },
     trend: []
   });
 
+  // Dynamic Theme Configuration
+  const isFuel = industry === 'fuel';
+  const theme = {
+    primary: isFuel ? '#F39C12' : '#007AFF', // Amber for Fuel, Blue for Water
+    secondary: isFuel ? '#FEF9E7' : '#F0F7FF',
+    label: isFuel ? 'LIVE FUEL LEVEL' : 'LIVE SYSTEM PRESSURE',
+    unit: isFuel ? '%' : 'PSI',
+    chartIcon: isFuel ? 'beaker-outline' : 'stats-chart'
+  };
+
   const fetchTelemetry = useCallback(async () => {
     try {
       const token = await getToken();
-    
       const response = await fetch(`${API_BASE_URL}/assets/${nodeId}/telemetry`, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -30,14 +39,10 @@ export default function TelemetryScreen({ route, navigation }) {
       
       if (response.ok) {
         const data = await response.json();
-        
-  
         setTelemetry({
           current: data.current || { pressure_psi: 0, battery_voltage: 0, rssi: 0 },
           trend: data.trend || []
         });
-      } else {
-        console.warn("⚠️ Server Error:", response.status);
       }
     } catch (error) {
       console.error("❌ Polling Error:", error);
@@ -48,24 +53,19 @@ export default function TelemetryScreen({ route, navigation }) {
 
   useEffect(() => {
     fetchTelemetry();
-
-    // High-frequency poll (3s) to catch your Python script inputs
     const pollInterval = setInterval(fetchTelemetry, 3000);
-
     return () => clearInterval(pollInterval);
   }, [fetchTelemetry]);
 
-  // Derived calculations for the Trend Legend
   const calculateStats = () => {
     const trend = telemetry.trend;
     if (!trend || trend.length === 0) return { avg: "0.0", peak: "0.0", min: "0.0" };
-    
     const sum = trend.reduce((a, b) => a + b, 0);
-    const avg = (sum / trend.length).toFixed(1);
-    const peak = Math.max(...trend).toFixed(1);
-    const min = Math.min(...trend).toFixed(1);
-    
-    return { avg, peak, min };
+    return { 
+      avg: (sum / trend.length).toFixed(1), 
+      peak: Math.max(...trend).toFixed(1), 
+      min: Math.min(...trend).toFixed(1) 
+    };
   };
 
   const stats = calculateStats();
@@ -73,7 +73,7 @@ export default function TelemetryScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={styles.loader}>
-        <ActivityIndicator size="large" color="#007AFF" />
+        <ActivityIndicator size="large" color={theme.primary} />
         <Text style={styles.loaderText}>CONNECTING TO NODE...</Text>
       </View>
     );
@@ -85,17 +85,17 @@ export default function TelemetryScreen({ route, navigation }) {
 
       {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="chevron-back" size={24} color="#007AFF" />
+        <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.backButton, { backgroundColor: theme.secondary }]}>
+          <Ionicons name="chevron-back" size={24} color={theme.primary} />
         </TouchableOpacity>
         
         <View style={styles.headerCenter}>
-          <Text style={styles.brand}>LEVEL<Text style={styles.subBrand}>ONE</Text></Text>
-          <Text style={styles.headerSubtitle}>UUID: {nodeId.substring(0, 8).toUpperCase()}</Text>
+          <Text style={styles.brand}>LEVEL<Text style={{ color: theme.primary }}>ONE</Text></Text>
+          <Text style={styles.headerSubtitle}>{industry} • UUID: {nodeId.substring(0, 8).toUpperCase()}</Text>
         </View>
 
         <TouchableOpacity style={styles.settingsButton}>
-          <Ionicons name="options-outline" size={22} color="#007AFF" />
+          <Ionicons name="options-outline" size={22} color={theme.primary} />
         </TouchableOpacity>
       </View>
 
@@ -103,10 +103,10 @@ export default function TelemetryScreen({ route, navigation }) {
         
         {/* BIG GAUGE */}
         <View style={styles.gaugeContainer}>
-          <Text style={styles.label}>LIVE SYSTEM PRESSURE</Text>
+          <Text style={styles.label}>{theme.label}</Text>
           <Text style={styles.bigValue}>
             {parseFloat(telemetry.current?.pressure_psi || 0).toFixed(1)}
-            <Text style={styles.unit}> PSI</Text>
+            <Text style={styles.unit}> {theme.unit}</Text>
           </Text>
           <View style={styles.statusRow}>
             <View style={styles.liveDot} />
@@ -121,14 +121,14 @@ export default function TelemetryScreen({ route, navigation }) {
               <Text style={styles.graphTitle}>24-Hour Trend</Text>
               <Text style={styles.graphSub}>Recent Telemetry Packets</Text>
             </View>
-            <Ionicons name="stats-chart" size={20} color="#007AFF" />
+            <Ionicons name={theme.chartIcon} size={20} color={theme.primary} />
           </View>
           
           <View style={styles.chartArea}>
             {telemetry.trend.length > 0 ? (
               telemetry.trend.map((val, i) => (
                 <View key={i} style={styles.barContainer}>
-                  <View style={[styles.bar, { height: Math.min((val / 100) * 150, 150) }]} />
+                  <View style={[styles.bar, { backgroundColor: theme.primary, height: Math.min((val / 100) * 150, 150) }]} />
                 </View>
               ))
             ) : (
@@ -139,17 +139,17 @@ export default function TelemetryScreen({ route, navigation }) {
           <View style={styles.legend}>
             <View>
               <Text style={styles.legendLabel}>AVERAGE</Text>
-              <Text style={styles.legendValue}>{stats.avg} PSI</Text>
+              <Text style={styles.legendValue}>{stats.avg} {theme.unit}</Text>
             </View>
             <View style={styles.vDivider} />
             <View>
               <Text style={styles.legendLabel}>PEAK</Text>
-              <Text style={styles.legendValue}>{stats.peak} PSI</Text>
+              <Text style={styles.legendValue}>{stats.peak} {theme.unit}</Text>
             </View>
             <View style={styles.vDivider} />
             <View>
               <Text style={styles.legendLabel}>MIN</Text>
-              <Text style={styles.legendValue}>{stats.min} PSI</Text>
+              <Text style={styles.legendValue}>{stats.min} {theme.unit}</Text>
             </View>
           </View>
         </View>
@@ -187,11 +187,10 @@ const styles = StyleSheet.create({
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
   loaderText: { marginTop: 12, fontSize: 10, fontWeight: '800', color: '#AEAEB2', letterSpacing: 1 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#F2F2F7' },
-  backButton: { padding: 8, backgroundColor: '#F0F7FF', borderRadius: 10 },
+  backButton: { padding: 8, borderRadius: 10 },
   settingsButton: { padding: 8, backgroundColor: '#F2F2F7', borderRadius: 10 },
   headerCenter: { alignItems: 'center' },
   brand: { fontSize: 18, fontWeight: '900', color: '#1C1C1E', letterSpacing: -0.5 },
-  subBrand: { color: '#007AFF' },
   headerSubtitle: { fontSize: 9, fontWeight: '800', color: '#AEAEB2', textTransform: 'uppercase', marginTop: 2 },
   scrollContent: { paddingBottom: 40 },
   gaugeContainer: { alignItems: 'center', paddingVertical: 40 },
@@ -208,7 +207,7 @@ const styles = StyleSheet.create({
   chartArea: { height: 180, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#F2F2F7', paddingBottom: 10 },
   noDataText: { width: '100%', textAlign: 'center', color: '#AEAEB2', fontSize: 12 },
   barContainer: { alignItems: 'center', flex: 1 },
-  bar: { width: 8, backgroundColor: '#007AFF', borderRadius: 4, opacity: 0.8 },
+  bar: { width: 8, borderRadius: 4, opacity: 0.8 },
   legend: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 },
   vDivider: { width: 1, height: 20, backgroundColor: '#F2F2F7' },
   legendLabel: { fontSize: 8, fontWeight: '800', color: '#AEAEB2' },
