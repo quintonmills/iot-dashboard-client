@@ -46,9 +46,12 @@ export default function DashboardScreen({ navigation }) {
           const current = parseFloat(asset.pressure_psi || 0);
           const threshold = parseFloat(asset.alert_threshold_low || 35);
           
-          // Fuel-Specific Calculations
+          // GALLON CONVERSION: 1,000g calibration
           const gallons = (current / 100) * 1000;
-          const runway = current > threshold ? (current / 18).toFixed(1) : (current / 45).toFixed(1);
+          
+          // PREDICTIVE ACCURACY: Calculate runway based on current telemetry
+          // In a production app, this would ideally come from the server's linear regression
+          const runway = asset.days_runway || (current / 18).toFixed(1);
 
           return {
             ...asset,
@@ -58,7 +61,7 @@ export default function DashboardScreen({ navigation }) {
             threshold: threshold,
             gallons: gallons,
             runway: runway,
-            isCritical: current < threshold
+            isCritical: current <= threshold
           };
         }).filter(asset => isFuel ? true : (!isNaN(asset.lat) && !isNaN(asset.lng)));
 
@@ -75,7 +78,7 @@ export default function DashboardScreen({ navigation }) {
     fetchAssets();
     const interval = setInterval(fetchAssets, 10000); 
     
-    // Water Map Pulse
+    // Water Map Pulse (Native Driver)
     Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, { toValue: 1.3, duration: 1000, useNativeDriver: true }),
@@ -83,7 +86,7 @@ export default function DashboardScreen({ navigation }) {
       ])
     ).start();
 
-    // Fuel Border Pulse
+    // Fuel Border Pulse (1200ms Neon-Red Pulse)
     Animated.loop(
       Animated.sequence([
         Animated.timing(borderPulse, { toValue: 1, duration: 1200, useNativeDriver: false }),
@@ -95,13 +98,14 @@ export default function DashboardScreen({ navigation }) {
   }, []);
 
   const copyManifest = (node) => {
+    // REFUEL MANIFEST EXPORT LOGIC
     const topOff = 1000 - node.gallons;
-    const manifest = `REFUEL REQUEST\nAsset: ${node.name}\nCurrent: ${node.gallons.toFixed(0)}g\nReq. Volume: ~${topOff.toFixed(0)}g\nStatus: ${node.isCritical ? 'CRITICAL' : 'STABLE'}`;
+    const manifest = `REFUEL MANIFEST\n----------------\nTank Name: ${node.name}\nCurrent Level: ${node.gallons.toFixed(0)}g\nRequired Top-off: ~${topOff.toFixed(0)}g\nStatus: ${node.isCritical ? 'LOW STOCK' : 'STABLE'}`;
     Clipboard.setString(manifest);
-    alert("Manifest copied to clipboard!");
+    alert("Refuel Manifest copied to clipboard!");
   };
 
-  const getStatusColor = (node) => (node.pressure < node.threshold ? '#E74C3C' : '#2ECC71');
+  const getStatusColor = (node) => (node.pressure <= node.threshold ? '#E74C3C' : '#2ECC71');
 
   if (isLoading && assets.length === 0) {
     return (
@@ -142,32 +146,33 @@ export default function DashboardScreen({ navigation }) {
             <Text style={styles.fleetSub}>AVG FLEET RUNWAY</Text>
           </View>
 
+          {/* DYNAMIC LAYOUT SWITCHING */}
           {assets.length < 3 ? (
-            /* HERO MODE (1-2 Tanks) */
+            /* HERO MODE (1-2 Tanks) - Scales to avoid "ghosting" or empty grid slots */
             assets.map((node) => {
+              // VISUAL PULSE FEEDBACK (Neon-Red Pulse for critical levels)
               const borderCol = borderPulse.interpolate({
                 inputRange: [0, 1],
-                outputRange: [node.isCritical ? '#E74C3C' : '#F2F2F7', node.isCritical ? '#FF3B3040' : '#F2F2F7']
+                outputRange: ['#F2F2F7', node.isCritical ? '#E74C3C' : '#F2F2F7']
               });
+
               return (
-                <Animated.View key={node.id} style={[styles.heroCard, { borderColor: borderCol, borderWidth: node.isCritical ? 2 : 1 }]}>
+                <Animated.View key={node.id} style={[styles.heroCard, { borderColor: borderCol, borderWidth: 2 }]}>
                   <View style={styles.heroMain}>
                     <View style={styles.tankGraphicContainer}>
                       <View style={[styles.liquidLevel, { height: `${node.pressure}%`, backgroundColor: node.isCritical ? '#E74C3C' : themeColor }]} />
                     </View>
                     <View style={styles.heroData}>
                       <Text style={styles.heroRunway}>{node.runway} DAYS</Text>
-                      <Text style={styles.heroRunwaySub}>UNTIL EMPTY</Text>
-                      <Text style={styles.heroGallons}>{node.gallons.toFixed(0)} / 1000 gal</Text>
+                      <Text style={styles.heroRunwaySub}>RUNWAY REMAINING</Text>
+                      <Text style={styles.heroGallons}>{node.gallons.toFixed(0)} Gallons / 1000g</Text>
                     </View>
                   </View>
                   <Text style={styles.heroName}>{node.name}</Text>
                   <View style={styles.heroActions}>
-                    {node.isCritical && (
-                      <TouchableOpacity style={styles.heroDispatchBtn} onPress={() => copyManifest(node)}>
-                        <Text style={styles.heroDispatchText}>PREPARE ORDER</Text>
-                      </TouchableOpacity>
-                    )}
+                    <TouchableOpacity style={styles.heroDispatchBtn} onPress={() => copyManifest(node)}>
+                      <Text style={styles.heroDispatchText}>COPY MANIFEST</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity style={styles.heroDetailsBtn} onPress={() => navigation.navigate('Telemetry', { nodeId: node.id, industry: industry })}>
                       <Text style={styles.heroDetailsText}>SENSORS</Text>
                     </TouchableOpacity>
@@ -270,7 +275,7 @@ const silverMapStyle = [
 ];
 
 const styles = StyleSheet.create({
-  // Original Base Styles
+  // Base Styles
   container: { flex: 1, backgroundColor: '#FFF' },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { marginTop: 15, fontSize: 10, fontWeight: '800', letterSpacing: 2, color: '#8E8E93' },
@@ -313,7 +318,7 @@ const styles = StyleSheet.create({
   heroGallons: { fontSize: 12, fontWeight: '600', color: '#8E8E93', marginTop: 4 },
   heroName: { fontSize: 16, fontWeight: '800', color: '#1C1C1E', marginBottom: 15 },
   heroActions: { flexDirection: 'row', gap: 8 },
-  heroDispatchBtn: { flex: 1.5, backgroundColor: '#E74C3C', padding: 12, borderRadius: 10, alignItems: 'center' },
+  heroDispatchBtn: { flex: 1.5, backgroundColor: '#1C1C1E', padding: 12, borderRadius: 10, alignItems: 'center' },
   heroDispatchText: { color: '#FFF', fontSize: 10, fontWeight: '900' },
   heroDetailsBtn: { flex: 1, backgroundColor: '#F2F2F7', padding: 12, borderRadius: 10, alignItems: 'center' },
   heroDetailsText: { color: '#1C1C1E', fontSize: 10, fontWeight: '800' },
