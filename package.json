@@ -2,12 +2,12 @@
   "name": "iot-dashboard-client",
   "version": "1.0.0",
   "main": "index.js",
-  "scripts": {
+ "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "build:web": "expo export:web",
+    "build:web": "npx expo export --platform web",
     "vercel-build": "npm run build:web"
   },
   "dependencies": {
