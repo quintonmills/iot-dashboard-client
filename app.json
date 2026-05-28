@@ -2,7 +2,7 @@
   "expo": {
     "name": "LevelOne",
     "slug": "level-one-audit",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "owner": "quintonmills",
     "orientation": "portrait",
     "icon": "./assets/logo.png",
@@ -14,13 +14,14 @@
     },
     "ios": {
       "bundleIdentifier": "com.scorekings.levelone",
-      "buildNumber": "2",
+      "buildNumber": "4",
       "supportsTablet": true,
       "config": {
         "googleMapsApiKey": "AIzaSyDi5j-mrwDHvhGunn0hztYJb5wWX-eGh1Q"
       },
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "LevelOne requires access to your location to display your assets on the map and provide accurate telemetry based on your proximity to site infrastructure."
       },
       "privacyManifest": {
         "NSPrivacyAccessedAPITypes": [
@@ -42,7 +43,7 @@
     },
     "android": {
       "package": "com.scorekings.levelone",
-      "versionCode": 2,
+      "versionCode": 4,
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyDi5j-mrwDHvhGunn0hztYJb5wWX-eGh1Q"
