@@ -45,12 +45,7 @@ export default function DashboardScreen({ navigation }) {
         const processed = data.map(asset => {
           const current = parseFloat(asset.pressure_psi || 0);
           const threshold = parseFloat(asset.alert_threshold_low || 35);
-          
-          // GALLON CONVERSION: 1,000g calibration
           const gallons = (current / 100) * 1000;
-          
-          // PREDICTIVE ACCURACY: Calculate runway based on current telemetry
-          // In a production app, this would ideally come from the server's linear regression
           const runway = asset.days_runway || (current / 18).toFixed(1);
 
           return {
@@ -74,11 +69,29 @@ export default function DashboardScreen({ navigation }) {
     }
   };
 
+  // Center and Zoom Map whenever assets or view mode changes
+  useEffect(() => {
+    if (assets.length > 0 && mapRef.current && viewMode === 'map') {
+      const coords = assets
+        .filter(a => !isNaN(a.lat) && !isNaN(a.lng))
+        .map(asset => ({
+          latitude: asset.lat,
+          longitude: asset.lng
+        }));
+
+      if (coords.length > 0) {
+        mapRef.current.fitToCoordinates(coords, {
+          edgePadding: { top: 80, right: 80, bottom: 80, left: 80 },
+          animated: true,
+        });
+      }
+    }
+  }, [assets, viewMode]);
+
   useEffect(() => {
     fetchAssets();
     const interval = setInterval(fetchAssets, 10000); 
     
-    // Water Map Pulse (Native Driver)
     Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, { toValue: 1.3, duration: 1000, useNativeDriver: true }),
@@ -86,7 +99,6 @@ export default function DashboardScreen({ navigation }) {
       ])
     ).start();
 
-    // Fuel Border Pulse (1200ms Neon-Red Pulse)
     Animated.loop(
       Animated.sequence([
         Animated.timing(borderPulse, { toValue: 1, duration: 1200, useNativeDriver: false }),
@@ -98,7 +110,6 @@ export default function DashboardScreen({ navigation }) {
   }, []);
 
   const copyManifest = (node) => {
-    // REFUEL MANIFEST EXPORT LOGIC
     const topOff = 1000 - node.gallons;
     const manifest = `REFUEL MANIFEST\n----------------\nTank Name: ${node.name}\nCurrent Level: ${node.gallons.toFixed(0)}g\nRequired Top-off: ~${topOff.toFixed(0)}g\nStatus: ${node.isCritical ? 'LOW STOCK' : 'STABLE'}`;
     Clipboard.setString(manifest);
@@ -139,18 +150,14 @@ export default function DashboardScreen({ navigation }) {
       </View>
 
       {isFuel ? (
-        /* FUEL INDUSTRY: ADAPTIVE LOGISTICS DASHBOARD */
         <ScrollView contentContainerStyle={styles.listPadding}>
           <View style={styles.fleetHeader}>
             <Text style={styles.fleetVal}>~4.2 DAYS</Text>
             <Text style={styles.fleetSub}>AVG FLEET RUNWAY</Text>
           </View>
 
-          {/* DYNAMIC LAYOUT SWITCHING */}
           {assets.length < 3 ? (
-            /* HERO MODE (1-2 Tanks) - Scales to avoid "ghosting" or empty grid slots */
             assets.map((node) => {
-              // VISUAL PULSE FEEDBACK (Neon-Red Pulse for critical levels)
               const borderCol = borderPulse.interpolate({
                 inputRange: [0, 1],
                 outputRange: ['#F2F2F7', node.isCritical ? '#E74C3C' : '#F2F2F7']
@@ -181,7 +188,6 @@ export default function DashboardScreen({ navigation }) {
               );
             })
           ) : (
-            /* MATRIX MODE (3+ Tanks) */
             <View style={styles.grid}>
               {assets.map((node) => (
                 <TouchableOpacity 
@@ -197,7 +203,6 @@ export default function DashboardScreen({ navigation }) {
           )}
         </ScrollView>
       ) : (
-        /* WATER INDUSTRY: ORIGINAL MAP/LIST DASHBOARD */
         viewMode === 'list' ? (
           <ScrollView contentContainerStyle={styles.listPadding}>
             {assets.map((node) => (
@@ -222,7 +227,6 @@ export default function DashboardScreen({ navigation }) {
               ref={mapRef}
               provider={PROVIDER_GOOGLE}
               style={styles.map}
-              initialRegion={{ latitude: 33.6540, longitude: -84.4675, latitudeDelta: 0.1, longitudeDelta: 0.1 }}
               customMapStyle={silverMapStyle}
             >
               {assets.map((node) => (
@@ -275,7 +279,6 @@ const silverMapStyle = [
 ];
 
 const styles = StyleSheet.create({
-  // Base Styles
   container: { flex: 1, backgroundColor: '#FFF' },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { marginTop: 15, fontSize: 10, fontWeight: '800', letterSpacing: 2, color: '#8E8E93' },
@@ -303,8 +306,6 @@ const styles = StyleSheet.create({
   listName: { fontSize: 16, fontWeight: '700' },
   listData: { fontSize: 12, color: '#8E8E93', marginTop: 4 },
   statusIndicator: { width: 8, height: 8, borderRadius: 4 },
-
-  // Fuel Hero Styles
   fleetHeader: { backgroundColor: '#1C1C1E', padding: 25, borderRadius: 24, marginBottom: 20, alignItems: 'center' },
   fleetVal: { color: '#FFF', fontSize: 32, fontWeight: '900' },
   fleetSub: { color: '#8E8E93', fontSize: 10, fontWeight: '700', marginTop: 5 },
@@ -322,8 +323,6 @@ const styles = StyleSheet.create({
   heroDispatchText: { color: '#FFF', fontSize: 10, fontWeight: '900' },
   heroDetailsBtn: { flex: 1, backgroundColor: '#F2F2F7', padding: 12, borderRadius: 10, alignItems: 'center' },
   heroDetailsText: { color: '#1C1C1E', fontSize: 10, fontWeight: '800' },
-
-  // Fuel Matrix Styles
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   matrixCard: { width: '48%', backgroundColor: '#F9F9F9', padding: 15, borderRadius: 16, marginBottom: 15, borderLeftWidth: 4 },
   matrixRunway: { fontSize: 16, fontWeight: '900' },
