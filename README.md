@@ -58,6 +58,18 @@ Water infrastructure operators face a critical blind spot: **detection delays**.
 
 ---
 
+## 📱 Interface Evidence
+
+### Dashboard Overview
+This screenshot shows the water tower command dashboard in “god mode” with all monitored assets plotted on a Google Maps-powered view. It demonstrates the platform’s ability to visualize distributed water tower locations, status markers, and live map-based operational awareness.
+
+<img width="250" height="540" alt="image" src="https://github.com/user-attachments/assets/636fd163-c721-47c5-9eb2-6b1b06cf454d" />
+
+### Advanced Analytics
+This screenshot shows the analytics view for a SignalFire pressure sensor. It highlights the platform’s ability to gather and display advanced sensor telemetry, including pressure trends, historical performance, and bar-graph summaries for rapid decision-making.
+
+<img width="250" height="540" alt="Simulator Screenshot - iPhone 17 Pro Max - 2026-05-19 at 17 45 05" src="https://github.com/user-attachments/assets/f3ef29a4-84a5-49c3-b247-c88ae15dcbd0" />
+
 ## 🏗️ Technical Architecture
 
 ### System Stack
