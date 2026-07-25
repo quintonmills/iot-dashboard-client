@@ -7,7 +7,7 @@ import {
 import { saveToken, removeToken } from '../../utils/auth';
 
 // 💡 Corrected API base matching your backend router (/api/v1/auth/login)
-const API_BASE = "https://server-core-1-1.onrender.com/api/v1"; 
+const API_BASE = "https://server-core-1.onrender.com/api/v1"; 
 // Note: If using Android Emulator, change localhost to "http://10.0.2.2:3001/api/v1"
 // Note: If using a live remote server, change back to "https://server-core-1-1.onrender.com/api/v1"
 

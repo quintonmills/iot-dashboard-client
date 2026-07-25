@@ -10,7 +10,7 @@ import { getToken } from '../../utils/auth';
 const { width, height } = Dimensions.get('window');
 
 // 💡 NETWORK FIX: Change this if using Android Emulator (10.0.2.2) or a physical device (your machine's local IP)
-const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
+const API_BASE = "https://server-core-1.onrender.com/api/v1";
 
 export default function DashboardScreen({ navigation }) {
   const [assets, setAssets] = useState([]); 

@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { getToken } from '../../utils/auth'; 
 
 const { width } = Dimensions.get('window');
-const API_BASE_URL = "https://server-core-1-1.onrender.com/api/v1";
+const API_BASE_URL = "https://server-core-1.onrender.com/api/v1";
 
 export default function TelemetryScreen({ route, navigation }) {
   const { nodeId, industry = 'water' } = route.params; 
