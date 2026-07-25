@@ -1,12 +1,15 @@
+
 import React, { useState } from 'react';
 import { 
   StyleSheet, Text, View, TextInput, TouchableOpacity, 
   SafeAreaView, KeyboardAvoidingView, Platform, Alert, ActivityIndicator 
 } from 'react-native';
-import { saveToken } from '../../utils/auth';
+import { saveToken, removeToken } from '../../utils/auth';
 
-// Change this to your live Render URL
-const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
+// 💡 Corrected API base matching your backend router (/api/v1/auth/login)
+const API_BASE = "https://server-core-1-1.onrender.com/api/v1"; 
+// Note: If using Android Emulator, change localhost to "http://10.0.2.2:3001/api/v1"
+// Note: If using a live remote server, change back to "https://server-core-1-1.onrender.com/api/v1"
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
@@ -15,23 +18,17 @@ export default function LoginScreen({ navigation }) {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      Alert.alert("Required", "Please enter your ScoreKings credentials.");
+      Alert.alert("Required", "Please enter your credentials.");
       return;
     }
 
     setLoading(true);
 
     try {
-      if (email === 'admin' && password === 'admin') {
-        await saveToken('admin-bypass-token');
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'Dashboard' }],
-        });
-        return;
-      }
+      // 1. Clear any stale or malformed tokens first to prevent 403 authorization clashes
+      await removeToken();
 
-      const response = await fetch(`${API_BASE}/login`, {
+      const response = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -40,18 +37,19 @@ export default function LoginScreen({ navigation }) {
       const data = await response.json();
 
       if (response.ok && data.token) {
-        // 1. Store the JWT securely
+        // 2. Store the fresh JWT securely
         await saveToken(data.token); 
         
-        // 2. Clear navigation history and jump to Dashboard
+        // 3. Clear navigation history and jump to Dashboard
         navigation.reset({
           index: 0,
           routes: [{ name: 'Dashboard' }],
         });
       } else {
-        Alert.alert("Access Denied", data.message || "Invalid work email or password.");
+        Alert.alert("Access Denied", data.error || "Invalid username or password.");
       }
     } catch (error) {
+      console.error("Login Link Error:", error);
       Alert.alert("Link Error", "Unable to reach the authentication server.");
     } finally {
       setLoading(false);
@@ -65,17 +63,16 @@ export default function LoginScreen({ navigation }) {
         style={styles.inner}
       >
         <View style={styles.headerArea}>
-          <Text style={styles.logoText}>LEVELONE</Text>
+          <Text style={styles.logoText}>LEVEL<Text style={{color: '#1C1C1E'}}>ONE</Text></Text>
           <Text style={styles.tagline}>ENTERPRISE TELEMETRY AUDIT</Text>
         </View>
 
         <View style={styles.form}>
-          <Text style={styles.label}>WORK EMAIL</Text>
+          <Text style={styles.label}>USERNAME / EMAIL</Text>
           <TextInput 
             style={styles.input}
-            placeholder="name@scorekings.com"
+            placeholder="email"
             placeholderTextColor="#C7C7CC"
-            keyboardType="email-address"
             autoCapitalize="none"
             value={email}
             onChangeText={setEmail}
@@ -105,8 +102,8 @@ export default function LoginScreen({ navigation }) {
         </View>
 
         <View style={styles.footer}>
-          <Text style={styles.footerText}>POWERED BY SCOREKINGS LLC</Text>
-          <Text style={styles.versionText}>SECURE NODE 811 ACCESS | v1.0.5</Text>
+          <Text style={styles.footerText}>LEVELONE ENGINE</Text>
+          <Text style={styles.versionText}>SECURE NODE ACCESS | v1.0.5</Text>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -136,3 +133,4 @@ const styles = StyleSheet.create({
   footerText: { color: '#D1D1D6', fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
   versionText: { color: '#E5E5EA', fontSize: 9, marginTop: 4, fontWeight: '600' }
 });
+

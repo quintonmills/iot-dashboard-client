@@ -8,6 +8,8 @@ import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { getToken } from '../../utils/auth';
 
 const { width, height } = Dimensions.get('window');
+
+// 💡 NETWORK FIX: Change this if using Android Emulator (10.0.2.2) or a physical device (your machine's local IP)
 const API_BASE = "https://server-core-1-1.onrender.com/api/v1";
 
 export default function DashboardScreen({ navigation }) {
@@ -37,33 +39,38 @@ export default function DashboardScreen({ navigation }) {
         }
       });
       
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
       const data = await response.json();
       
       if (Array.isArray(data) && data.length > 0) {
         setIndustry(data[0].industry || 'water');
         
         const processed = data.map(asset => {
-          const current = parseFloat(asset.pressure_psi || 0);
-          const threshold = parseFloat(asset.alert_threshold_low || 35);
+          const current = parseFloat(asset.pressure_psi) || 0;
+          const threshold = parseFloat(asset.alert_threshold_low) || 35;
+          const lat = parseFloat(asset.lat);
+          const lng = parseFloat(asset.lng);
           
           // GALLON CONVERSION: 1,000g calibration
           const gallons = (current / 100) * 1000;
           
           // PREDICTIVE ACCURACY: Calculate runway based on current telemetry
-          // In a production app, this would ideally come from the server's linear regression
           const runway = asset.days_runway || (current / 18).toFixed(1);
 
           return {
             ...asset,
-            lat: parseFloat(asset.lat),
-            lng: parseFloat(asset.lng),
+            lat,
+            lng,
             pressure: current,
             threshold: threshold,
             gallons: gallons,
             runway: runway,
             isCritical: current <= threshold
           };
-        }).filter(asset => isFuel ? true : (!isNaN(asset.lat) && !isNaN(asset.lng)));
+        }).filter(asset => typeof asset.lat === 'number' && !isNaN(asset.lat) && typeof asset.lng === 'number' && !isNaN(asset.lng));
 
         setAssets(isFuel ? processed.sort((a,b) => a.pressure - b.pressure) : processed);
       }
@@ -174,7 +181,6 @@ export default function DashboardScreen({ navigation }) {
                       <Text style={styles.heroDispatchText}>COPY MANIFEST</Text>
                     </TouchableOpacity>
 
-
                     <TouchableOpacity style={styles.heroDetailsBtn} onPress={() => navigation.navigate('Telemetry', { nodeId: node.id, industry: industry })}>
                       <Text style={styles.heroDetailsText}>SENSORS</Text>
                     </TouchableOpacity>
@@ -277,7 +283,6 @@ const silverMapStyle = [
 ];
 
 const styles = StyleSheet.create({
-  // Base Styles
   container: { flex: 1, backgroundColor: '#FFF' },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { marginTop: 15, fontSize: 10, fontWeight: '800', letterSpacing: 2, color: '#8E8E93' },
@@ -305,8 +310,6 @@ const styles = StyleSheet.create({
   listName: { fontSize: 16, fontWeight: '700' },
   listData: { fontSize: 12, color: '#8E8E93', marginTop: 4 },
   statusIndicator: { width: 8, height: 8, borderRadius: 4 },
-
-  // Fuel Hero Styles
   fleetHeader: { backgroundColor: '#1C1C1E', padding: 25, borderRadius: 24, marginBottom: 20, alignItems: 'center' },
   fleetVal: { color: '#FFF', fontSize: 32, fontWeight: '900' },
   fleetSub: { color: '#8E8E93', fontSize: 10, fontWeight: '700', marginTop: 5 },
@@ -324,11 +327,8 @@ const styles = StyleSheet.create({
   heroDispatchText: { color: '#FFF', fontSize: 10, fontWeight: '900' },
   heroDetailsBtn: { flex: 1, backgroundColor: '#F2F2F7', padding: 12, borderRadius: 10, alignItems: 'center' },
   heroDetailsText: { color: '#1C1C1E', fontSize: 10, fontWeight: '800' },
-
-  // Fuel Matrix Styles
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   matrixCard: { width: '48%', backgroundColor: '#F9F9F9', padding: 15, borderRadius: 16, marginBottom: 15, borderLeftWidth: 4 },
   matrixRunway: { fontSize: 16, fontWeight: '900' },
   matrixName: { fontSize: 9, fontWeight: '600', color: '#AEAEB2', marginTop: 4 }
 });
-
